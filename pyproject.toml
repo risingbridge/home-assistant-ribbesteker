@@ -1,0 +1,13 @@
+[project]
+name = "ribbesteker"
+version = "0.1.0"
+description = "Home Assistant integration that guides a slow-roasted Norwegian ribbe"
+requires-python = ">=3.9"
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra"
