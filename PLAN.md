@@ -270,8 +270,9 @@ for a real Christmas.
    - "Ready" (predicted finish) is the end of the 10 min rest, i.e. 17:00 for the reference rib.
    - When the engine catches up several phases at once (after a restart), it sends only
      the last oven command and drops actions for phases that are already over.
-   - The core runs on Python 3.9+. M2 needs Python 3.13+ for Home Assistant and its
-     test tools; this Mac has only the system Python 3.9.
+   - Dev environment: uv with Python 3.14, and `pytest-homeassistant-custom-component`
+     installed (currently Home Assistant 2026.10.4). pytest runs in asyncio "auto" mode, as
+     Home Assistant's own tests do.
 2. **M2 – HA integration, manual oven:** config flow, entities, notifications,
    persistence, restart test. **Also a test cook on the Electrolux without control:** check
    the probe update rate, whether the oven stops on its own probe target, and whether

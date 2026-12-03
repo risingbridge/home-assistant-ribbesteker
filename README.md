@@ -15,9 +15,11 @@ milestone 2.
 
 ## Development
 
+Needs [uv](https://docs.astral.sh/uv/) and Python 3.13 or newer.
+
 ```bash
-python3 -m venv .venv
-.venv/bin/pip install pytest
+uv venv --python 3.14 .venv
+uv pip install --python .venv/bin/python -e ".[test]"
 .venv/bin/pytest
 ```
 
