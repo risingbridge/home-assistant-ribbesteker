@@ -132,10 +132,10 @@ all work the same way. Every role except the setpoint is optional:
 | Role | Allowed domains | Use |
 |---|---|---|
 | **Setpoint** (required for auto control) | `number`, `input_number`, `climate`, `water_heater` | Sets the target temperature. For `climate`/`water_heater` the code calls `set_temperature` |
-| **Mode** | `select`, `input_select`, `climate` (hvac/preset mode) | Picks the heating program |
-| **Power / start** | `switch`, `button`, `input_boolean` | Turns the oven on or off. With `button`, there are separate start and stop buttons |
-| **Oven temperature** | `sensor` | The actual temperature, for read-back and the preheat check |
-| **Remote ready** | `binary_sensor`, `sensor` | Optional. Shows whether the oven accepts remote commands (Electrolux and others have "remote control enabled") |
+| **Mode** | `select`, `input_select` | Picks the heating program |
+| **Power / start** | `switch`, `input_boolean`, `climate`, `water_heater`, or start and stop `button`/`input_button` | Turns the oven on or off. A start button is only pressed when the oven was off |
+| **Oven temperature** | `sensor` | The actual temperature, shown next to the target (not used for checks yet) |
+| **Remote ready** | `binary_sensor` | Optional. Commands are only sent while it is on (Electrolux and others have "remote control enabled") |
 
 **Mode mapping:** the engine only uses 3 modes: `conventional` (top and bottom heat, no
 fan), `fan` (fan oven) and `off`. In the options flow the user maps each mode to an
@@ -163,13 +163,14 @@ step as manual.
 
 **Config (config flow), step by step:**
 1. Name and core temperature sensor (`sensor.*` with device_class temperature).
-2. Oven control: none (manual), entities, or script.
-3. Oven entities (the role table in §2) and mode mapping.
-4. Notify target(s).
+2. Oven control: manual, entities, or script.
+3. Oven entities (the role table in §2), then the program mapping (top and bottom heat,
+   fan, off), or the script. Reconfigure runs the same steps.
 
 **Options:** only settings about *this installation*: `wait_for_confirm`, turn the oven
 off on abort, the probe's stale limit and plausibility limits, the max oven temperature
-(can only be lowered from 210 °C), read-back delay, command order and delay. Everything
+(can only be lowered from 210 °C), and with an oven: command order, delay between
+commands and read-back delay. Everything
 about *the food* (checkpoint table, guard temperatures, grill max time, reminder
 intervals) moves into the recipe (§9).
 
@@ -444,11 +445,38 @@ for a real Christmas.
    - Dev environment: the project is no longer installed in editable mode. Home Assistant's
      loader trips over the editable install's path hook in `custom_components`. Install
      the dependencies only: `uv pip install --python .venv/bin/python -r pyproject.toml --extra test`.
-4. **M4 – Oven control:** `oven.py` with the entity roles, mode mapping, command order,
-   script escape hatch, read-back and fallback. Tested against the Electrolux and against
-   an ESPHome or `input_*` "fake oven". *Done when:* the oven follows P2–P7 on its own.
-   A full test run with a cheap piece of pork belly (or just water and the probe) well
-   before Christmas Eve.
+4. **M4 – Oven control: ✅ built and tested against a fake oven; still to test on the
+   Electrolux.** `oven.py` (the step planner and `OvenController`), the oven steps in the
+   config flow, `switch.ribbe_oven_control`, and a fake oven in
+   `dashboards/fake_kitchen.yaml`. 18 more tests (186 in all): the planner (orders,
+   start and stop buttons, ways to turn off, script, refusals), a cook against an
+   `input_*` fake oven, an oven that does not follow, remote control off, the control
+   switch, restart while checking, a script oven, and the config flow paths.
+   *Done when:* the oven follows P2–P7 on its own. A full test run with a cheap piece of
+   pork belly (or just water and the probe) well before Christmas Eve.
+   Decisions made while building:
+   - Three kinds of oven: manual, entities, script. The control switch only exists when an
+     oven is set up; switched off, every oven command becomes a manual instruction again.
+     Switched on mid-cook, the current setting is sent at once.
+   - A heating command is sent as program → temperature → start by default; the order,
+     the delay between calls (2 s) and the read-back delay (60 s) are options.
+   - Read-back checks the setpoint (±1 in the entity's unit), the program and the power
+     state. On a mismatch or a failed call, the command is sent once more after the
+     read-back delay. If it still does not match: status `problem`, alert
+     `oven_not_following`, a notification, the `oven_failed` event, and the step is
+     manual (Oven set clears it). "Remote control enabled" off fails at once.
+   - A command this oven cannot do at all (e.g. turning off an oven with only a start
+     button) becomes a plain manual instruction, not a problem. The config flow refuses an
+     oven with no way to turn off (no power, stop button, "off" program or climate
+     entity), so this only happens if the "off" program is left out of the mapping.
+   - Programs named "grill" or "broil" are refused for top and bottom heat and fan in the
+     config flow. `plan_steps` refuses anything above 210 °C, as a second guard.
+   - A mode entity of domain `climate` (hvac or preset mode) is not supported: it would
+     need a value mapping per oven. A climate entity works as setpoint and power.
+   - After a restart, a command that was sent but not yet confirmed is sent again; a
+     confirmed one is not. "Oven set" after a failure counts as confirmed.
+   - Setpoints in °F are converted (the entity's unit, or HA's unit for climate).
+   - The script gets `temperature` (°C, or none when off) and `mode`; it is not read back.
 5. **M5 – Recipe panel:** the sidebar panel with the Recipes tab: list, duplicate,
    delete, import and export JSON files, the phase editor with live validation, and the
    preview (simulated timeline and core curve per estimate). *Done when:* a copy of the

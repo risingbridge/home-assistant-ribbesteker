@@ -17,7 +17,7 @@ from homeassistant.const import UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .coordinator import RibbeCoordinator
+from .coordinator import RibbeCoordinator, probe_celsius
 from .core.engine import Status
 from .core.recipe import DONE, OvenMode
 from .entity import RibbeEntity
@@ -41,7 +41,7 @@ def _status_attributes(c: RibbeCoordinator) -> dict[str, Any]:
         "urgent": c.urgent,
         "action": c.action_text,
         "oven_change": c.oven_pending is not None,
-        "alerts": sorted(a.value for a in s.alerts),
+        "alerts": c.alerts,
         "phase": s.phase,
         "phase_name": s.phase_name,
         "recipe": s.recipe_id,
@@ -82,6 +82,12 @@ def _target_oven(c: RibbeCoordinator) -> float | None:
     return oven.temp
 
 
+def _oven_temperature(c: RibbeCoordinator) -> float | None:
+    """The oven's own temperature sensor, if one is set up, in °C."""
+    entity = c.oven_config.temperature
+    return probe_celsius(c.hass.states.get(entity)) if entity else None
+
+
 def _next_step(c: RibbeCoordinator) -> str | None:
     s = c.snapshot
     recipe = c.engine.recipe
@@ -114,7 +120,12 @@ SENSORS: tuple[RibbeSensorDescription, ...] = (
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
         value=_target_oven,
         attributes=lambda c: {
-            "mode": c.snapshot.oven.mode.value if c.snapshot.oven else None
+            "mode": c.snapshot.oven.mode.value if c.snapshot.oven else None,
+            "control": (
+                "manual" if not c.controls_oven else c.oven.state if c.oven else "manual"
+            ),
+            "last_error": c.oven.last_error if c.oven else None,
+            "oven_temperature": _oven_temperature(c),
         },
     ),
     RibbeSensorDescription(

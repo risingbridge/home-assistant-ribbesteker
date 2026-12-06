@@ -1,12 +1,23 @@
-# A fake probe for trying Ribbesteker without a meat thermometer.
+# A fake probe and a fake oven, for trying Ribbesteker without the real things.
 # Put this file in <config>/packages/ and enable packages in configuration.yaml:
 #
 #   homeassistant:
 #     packages: !include_dir_named packages
 #
-# Then pick sensor.fake_probe as the probe when adding Ribbesteker, and move the
-# slider to play the meat. The oven is set by hand in M3, so there is no fake oven
-# control yet; input_number.fake_oven is only there to watch next to the target.
+# Then add Ribbesteker with:
+#   probe:              sensor.fake_probe
+#   oven control:       Entities of my oven
+#   setpoint:           input_number.fake_oven_setpoint
+#   program:            input_select.fake_oven_program
+#     top and bottom:   Top and bottom heat
+#     fan:              True fan
+#     off:              Off
+#   power:              input_boolean.fake_oven_power
+#   oven temperature:   sensor.fake_oven_temperature
+#
+# Move the probe slider to play the meat. The fake oven's temperature jumps to the
+# setpoint when it is on, so read-back always succeeds; change a helper by hand
+# within the read-back delay (60 s) to see what happens when the oven does not follow.
 input_number:
   fake_probe:
     name: Fake probe
@@ -16,14 +27,26 @@ input_number:
     initial: 10
     unit_of_measurement: "°C"
     mode: slider
-  fake_oven:
-    name: Fake oven
+  fake_oven_setpoint:
+    name: Fake oven setpoint
     min: 0
     max: 250
     step: 5
-    initial: 20
     unit_of_measurement: "°C"
-    mode: slider
+    mode: box
+
+input_select:
+  fake_oven_program:
+    name: Fake oven program
+    options:
+      - "Off"
+      - Top and bottom heat
+      - True fan
+      - Grill
+
+input_boolean:
+  fake_oven_power:
+    name: Fake oven power
 
 template:
   - sensor:
@@ -38,4 +61,8 @@ template:
         device_class: temperature
         state_class: measurement
         unit_of_measurement: "°C"
-        state: "{{ states('input_number.fake_oven') }}"
+        state: >-
+          {{ states('input_number.fake_oven_setpoint')
+             if is_state('input_boolean.fake_oven_power', 'on')
+             and not is_state('input_select.fake_oven_program', 'Off')
+             else 20 }}

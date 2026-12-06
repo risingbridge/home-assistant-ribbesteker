@@ -43,8 +43,8 @@ class OffTrack(RibbeEntity, BinarySensorEntity):
 
     @property
     def is_on(self) -> bool:
-        return bool(self.coordinator.snapshot.alerts)
+        return bool(self.coordinator.alerts)
 
     @property
     def extra_state_attributes(self) -> dict[str, list[str]]:
-        return {"alerts": sorted(a.value for a in self.coordinator.snapshot.alerts)}
+        return {"alerts": self.coordinator.alerts}

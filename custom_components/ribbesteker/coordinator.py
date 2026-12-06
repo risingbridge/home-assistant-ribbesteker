@@ -3,9 +3,12 @@
 The engine never reads the clock. This class does: it passes ``now`` into every
 engine call, carries out the outputs, and calls ``tick`` at ``next_wakeup()``.
 
-Oven (M3): manual. An oven command becomes an instruction to the user
-("Set the oven to 90 °C, fan") and a pending oven change, which shows as
-``attention`` until the user presses "Oven set" (or Done).
+The oven: with oven control set up and switched on, an oven command goes to the
+``OvenController``, which sets the oven and reads it back. Otherwise (no oven set up,
+control switched off, or this oven cannot do the command) it becomes an instruction
+to the user ("Set the oven to 90 °C, fan") and a pending oven change, which shows as
+``attention`` until the user presses "Oven set" (or Done). If the oven does not follow,
+the status is ``problem`` and the step becomes manual.
 """
 
 from __future__ import annotations
@@ -58,9 +61,13 @@ from .core.engine import CookError, Engine, Event, Output, SetOven, Snapshot, St
 from .core.recipe import OvenMode, Recipe
 from .core.recipe_schema import RecipeError
 from .notifications import Notifier, oven_text
+from .oven import OvenConfig, OvenController
 from .recipe_store import RecipeStore
 
 _LOGGER = logging.getLogger(__name__)
+
+# Shown in the status attributes and off_track while the oven does not follow.
+ALERT_OVEN_NOT_FOLLOWING = "oven_not_following"
 
 # Statuses that a pending manual oven change turns into "attention".
 _OVEN_ATTENTION = {Status.SCHEDULED, Status.PREPARING, Status.COOKING, Status.RESTING}
@@ -106,6 +113,17 @@ class RibbeCoordinator:
 
         # Manual oven: the last oven command the user has not yet said is done.
         self.oven_pending: SetOven | None = None
+        # Oven control.
+        self.oven_config = OvenConfig.from_entry(entry.data, entry.options)
+        self.oven: OvenController | None = (
+            OvenController(hass, self.oven_config, self._on_oven_result)
+            if self.oven_config.controllable
+            else None
+        )
+        self.oven_control_enabled = True  # switch.ribbe_oven_control
+        self.oven_sent: SetOven | None = None  # the last command sent to the oven
+        self.oven_verified = False  # ... and the oven showed it
+        self.oven_failed: str | None = None  # why the oven did not follow
         # What the next start uses, set through the select and datetime entities.
         self.selected_recipe_id: str = recipes.default_id
         self.selected_estimate: str | None = None
@@ -146,6 +164,16 @@ class RibbeCoordinator:
             self.recipes.async_add_listener(self._on_recipes_changed),
         ]
         self._handle(now, outputs, important=True)
+        # A command sent before the restart may not have been checked.
+        if (
+            self.controls_oven
+            and self.engine.is_active
+            and self.oven_failed is None
+            and not any(isinstance(o, SetOven) for o in outputs)
+        ):
+            command = self.engine.current_oven_command()
+            if command is not None and (command != self.oven_sent or not self.oven_verified):
+                self._send_oven(command)
 
     async def async_shutdown(self) -> None:
         for unsub in self._unsubs:
@@ -155,6 +183,8 @@ class RibbeCoordinator:
             self._wakeup_unsub()
             self._wakeup_unsub = None
         self._debouncer.async_shutdown()
+        if self.oven is not None:
+            self.oven.cancel()
         await self._store.async_save(self._stored_data())
 
     async def _async_restore(self) -> None:
@@ -169,6 +199,11 @@ class RibbeCoordinator:
             self.engine = Engine(self.settings)
             return
         self.oven_pending = _oven_in(data.get("oven_pending"))
+        oven = data.get("oven", {})
+        self.oven_control_enabled = bool(oven.get("control", True))
+        self.oven_sent = _oven_in(oven.get("sent"))
+        self.oven_verified = bool(oven.get("verified", False))
+        self.oven_failed = oven.get("failed")
         selected = data.get("selected", {})
         if selected.get("recipe") in self.recipes.recipes:
             self.selected_recipe_id = selected["recipe"]
@@ -180,6 +215,12 @@ class RibbeCoordinator:
         return {
             "engine": self.engine.to_dict(),
             "oven_pending": _oven_out(self.oven_pending),
+            "oven": {
+                "control": self.oven_control_enabled,
+                "sent": _oven_out(self.oven_sent),
+                "verified": self.oven_verified,
+                "failed": self.oven_failed,
+            },
             "selected": {
                 "recipe": self.selected_recipe_id,
                 "estimate": self.selected_estimate,
@@ -256,8 +297,11 @@ class RibbeCoordinator:
         recipe = self.engine.recipe
         for output in outputs:
             if isinstance(output, SetOven):
-                self.oven_pending = output
-                self.notifier.oven(output, recipe)
+                if self.controls_oven:
+                    self._send_oven(output)
+                else:
+                    self.oven_pending = output
+                    self.notifier.oven(output, recipe)
                 self._fire(
                     {"type": "set_oven", "temp": output.temp, "mode": output.mode.value,
                      "text": oven_text(output)}
@@ -267,7 +311,9 @@ class RibbeCoordinator:
                 self._fire(self._event_data(output, recipe))
 
         status, urgent = self.engine.status()
-        if self.oven_pending is not None and status in _OVEN_ATTENTION:
+        if self.oven_failed is not None and self.engine.is_active:
+            status = Status.PROBLEM
+        elif self.oven_pending is not None and status in _OVEN_ATTENTION:
             status = Status.ATTENTION
         if status != self.status or urgent != self.urgent:
             if status != self.status:
@@ -323,6 +369,74 @@ class RibbeCoordinator:
         self._wakeup_at = wakeup
         if wakeup is not None:
             self._wakeup_unsub = async_track_point_in_utc_time(self.hass, self._on_wakeup, wakeup)
+
+    # ======================================================================
+    # Oven control
+    # ======================================================================
+
+    @property
+    def controls_oven(self) -> bool:
+        return self.oven is not None and self.oven_control_enabled
+
+    @callback
+    def _send_oven(self, command: SetOven) -> None:
+        assert self.oven is not None
+        was_on = self.oven_sent is not None and self.oven_sent.mode != OvenMode.OFF
+        self.oven_sent = command
+        self.oven_verified = False
+        self.oven_failed = None
+        if self.oven_pending is not None:
+            self.oven_pending = None
+            self.notifier.oven_done()
+        self.oven.apply(command, was_on)
+
+    @callback
+    def _on_oven_result(self, command: SetOven, ok: bool, error: str | None, manual: bool) -> None:
+        if command != self.oven_sent:
+            return  # an older command, replaced since
+        recipe = self.engine.recipe
+        if ok:
+            self.oven_verified = True
+            self.oven_failed = None
+            self._fire({"type": "oven_set", "temp": command.temp, "mode": command.mode.value})
+        elif manual:
+            # This oven cannot do it (e.g. no way to turn it off): the user does it.
+            self.oven_pending = command
+            self.notifier.oven(command, recipe)
+        else:
+            self.oven_failed = error or "the oven did not follow"
+            self.oven_pending = command
+            self.notifier.oven_failed(command, self.oven_failed, recipe)
+            self._fire(
+                {"type": "oven_failed", "temp": command.temp, "mode": command.mode.value,
+                 "error": self.oven_failed, "text": oven_text(command)}
+            )
+        self._handle(dt_util.utcnow(), [], important=True)
+
+    def set_oven_control(self, enabled: bool) -> None:
+        """switch.ribbe_oven_control: hand the oven to the user, or take it back."""
+        if self.oven is None:
+            raise ServiceValidationError("No oven is set up for control")
+        self.oven_control_enabled = enabled
+        command = self.engine.current_oven_command() if self.engine.is_active else None
+        if enabled:
+            if command is not None:
+                self._send_oven(command)
+        else:
+            self.oven.cancel()
+            self.oven_failed = None
+            if command is not None and not self.oven_verified and self.oven_pending is None:
+                self.oven_pending = command
+                self.notifier.oven(command, self.engine.recipe)
+        self._handle(dt_util.utcnow(), [], important=True)
+
+    @property
+    def alerts(self) -> list[str]:
+        """Active alerts: the engine's, and the oven's own."""
+        alerts = sorted(a.value for a in self.snapshot.alerts)
+        if self.oven_failed is not None and self.engine.is_active:
+            alerts.append(ALERT_OVEN_NOT_FOLLOWING)
+        return alerts
 
     # ======================================================================
     # Commands (services, buttons, entities)
@@ -393,6 +507,7 @@ class RibbeCoordinator:
             outputs = self.engine.start(now, recipe, start_time=start_time, estimate=estimate)
             # A new cook replaces whatever the last one asked of the oven.
             self.oven_pending = None
+            self.oven_failed = None
             self.notifier.oven_done()
             return outputs
 
@@ -415,7 +530,10 @@ class RibbeCoordinator:
         """The user has set the oven as asked."""
         if self.oven_pending is None:
             raise ServiceValidationError("No oven change is waiting")
+        if self.oven_pending == self.oven_sent:
+            self.oven_verified = True  # the user did what the controller could not
         self.oven_pending = None
+        self.oven_failed = None
         self.notifier.oven_done()
         self._handle(dt_util.utcnow(), [], important=True)
 
@@ -431,6 +549,7 @@ class RibbeCoordinator:
     def reset(self) -> None:
         self._command(self.engine.reset)
         self.oven_pending = None
+        self.oven_failed = None
         self.notifier.oven_done()
         self._handle(dt_util.utcnow(), [], important=True)
 

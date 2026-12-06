@@ -17,6 +17,7 @@ PLATFORMS = [
     Platform.DATETIME,
     Platform.SELECT,
     Platform.SENSOR,
+    Platform.SWITCH,
 ]
 
 # Config entry data.
@@ -27,12 +28,31 @@ CONF_PERSISTENT = "persistent_notification"
 
 DEFAULT_NAME = "Ribbe"
 
+# The oven (PLAN.md §2): manual, entities the user picked, or a script.
+CONF_OVEN_KIND = "oven_kind"
+OVEN_MANUAL = "manual"
+OVEN_ENTITIES = "entities"
+OVEN_SCRIPT = "script"
+CONF_OVEN_SETPOINT = "oven_setpoint"
+CONF_OVEN_MODE = "oven_mode"
+CONF_OVEN_POWER = "oven_power"
+CONF_OVEN_START = "oven_start_button"
+CONF_OVEN_STOP = "oven_stop_button"
+CONF_OVEN_TEMPERATURE = "oven_temperature"
+CONF_OVEN_READY = "oven_ready"
+CONF_OVEN_SCRIPT = "oven_script"
+# {"conventional": option, "fan": option, "off": option or missing}
+CONF_MODE_MAP = "mode_map"
+
 # Options: settings about this installation (PLAN.md §9.5).
 OPT_WAIT_FOR_CONFIRM = "wait_for_confirm"
 OPT_TURN_OFF_ON_ABORT = "turn_off_on_abort"
 OPT_MAX_OVEN_TEMP = "max_oven_temp"
 OPT_PROBE_STALE_MINUTES = "probe_stale_minutes"
 OPT_PROBE_MAX_PLAUSIBLE = "probe_max_plausible"
+OPT_COMMAND_ORDER = "command_order"
+OPT_COMMAND_DELAY = "command_delay"
+OPT_READBACK_DELAY = "readback_delay"
 
 DEFAULT_OPTIONS: dict[str, Any] = {
     OPT_WAIT_FOR_CONFIRM: False,
@@ -40,6 +60,9 @@ DEFAULT_OPTIONS: dict[str, Any] = {
     OPT_MAX_OVEN_TEMP: MAX_OVEN_TEMP,
     OPT_PROBE_STALE_MINUTES: 5,
     OPT_PROBE_MAX_PLAUSIBLE: 105,
+    OPT_COMMAND_ORDER: "mode_temp_power",
+    OPT_COMMAND_DELAY: 2,
+    OPT_READBACK_DELAY: 60,
 }
 
 # Storage.

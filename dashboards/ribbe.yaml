@@ -3,8 +3,10 @@
 # scratch", title "Ribbe", icon mdi:pig-variant, "Show in sidebar". Open it, ⋮ → Edit
 # → ⋮ → Raw configuration editor, and paste this file.
 #
-# Replace sensor.probe with your core temperature probe (or sensor.fake_probe from
-# fake_kitchen.yaml when testing).
+# Replace sensor.probe with your core temperature probe and sensor.oven_temperature with
+# your oven's temperature sensor (or sensor.fake_probe and sensor.fake_oven_temperature
+# from fake_kitchen.yaml when testing). Without oven control, remove the
+# switch.ribbe_oven_control row.
 title: Ribbe
 views:
   - title: Cook
@@ -21,7 +23,7 @@ views:
           content: >-
             ## ⚠️ {{ state_attr('sensor.ribbe_status', 'action') }}
 
-            Press **Oven set** when the oven is set, and **Done** when the step is done.
+            Press **Oven set** when you have set the oven, and **Done** when the step is done.
       - type: conditional
         conditions:
           - condition: state
@@ -82,6 +84,8 @@ views:
             name: Expected
           - entity: sensor.ribbe_target_oven_temperature
             name: Oven target
+          - entity: sensor.oven_temperature
+            name: Oven
       - type: entities
         title: Plan the next cook
         entities:
@@ -92,6 +96,7 @@ views:
       - type: entities
         title: Control
         entities:
+          - entity: switch.ribbe_oven_control
           - entity: button.ribbe_skip_step
           - entity: button.ribbe_abort
           - entity: button.ribbe_reset

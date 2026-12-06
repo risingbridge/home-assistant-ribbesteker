@@ -95,6 +95,13 @@ class Notifier:
     def oven(self, command: SetOven, recipe: Recipe | None) -> None:
         self.send(_title(recipe, "Oven"), oven_text(command), TAG_OVEN)
 
+    def oven_failed(self, command: SetOven, error: str, recipe: Recipe | None) -> None:
+        self.send(
+            _title(recipe, "Oven"),
+            f"The oven did not follow ({error}). Please do it by hand: {oven_text(command)}",
+            TAG_OVEN,
+        )
+
     def oven_done(self) -> None:
         self.dismiss(TAG_OVEN)
 

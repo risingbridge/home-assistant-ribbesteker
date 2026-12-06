@@ -17,8 +17,11 @@ async def test_user_flow_creates_entry(hass: HomeAssistant):
         result["flow_id"],
         {"name": "Ribbe", "probe_entity": PROBE, "notify_services": [], "persistent_notification": True},
     )
+    assert result["type"] is FlowResultType.FORM and result["step_id"] == "oven"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"oven_kind": "manual"})
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Ribbe"
+    assert result["data"]["oven_kind"] == "manual"
     assert result["data"]["probe_entity"] == PROBE
     assert result["options"][OPT_MAX_OVEN_TEMP] == 210
     await hass.async_block_till_done()
@@ -52,3 +55,69 @@ async def test_options_flow_reloads_with_new_settings(hass: HomeAssistant, loade
     assert settings.oven_ceiling == 200
     assert settings.wait_for_confirm is True
     assert loaded.options[OPT_WAIT_FOR_CONFIRM] is True
+
+
+async def _to_oven_step(hass: HomeAssistant):
+    set_probe(hass, 10.0)
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    return await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"name": "Ribbe", "probe_entity": PROBE}
+    )
+
+
+async def test_flow_with_oven_entities_and_programs(hass: HomeAssistant):
+    hass.states.async_set("number.oven_target", "0")
+    hass.states.async_set("select.oven_program", "Off", {"options": ["Off", "Conventional", "True fan", "Grill"]})
+    hass.states.async_set("switch.oven", "off")
+    result = await _to_oven_step(hass)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"oven_kind": "entities"})
+    assert result["step_id"] == "oven_entities"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {"oven_setpoint": "number.oven_target", "oven_mode": "select.oven_program", "oven_power": "switch.oven"},
+    )
+    assert result["step_id"] == "oven_modes"
+    # A grill program is refused.
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"conventional": "Grill", "fan": "True fan"}
+    )
+    assert result["errors"] == {"conventional": "grill_not_allowed"}
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"conventional": "Conventional", "fan": "True fan", "off": "Off"}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"]["mode_map"] == {"conventional": "Conventional", "fan": "True fan", "off": "Off"}
+    assert result["data"]["oven_power"] == "switch.oven"
+    await hass.async_block_till_done()
+    assert hass.states.get("switch.ribbe_oven_control").state == "on"
+
+
+async def test_flow_refuses_an_oven_that_cannot_be_turned_off(hass: HomeAssistant):
+    hass.states.async_set("number.oven_target", "0")
+    result = await _to_oven_step(hass)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"oven_kind": "entities"})
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"oven_setpoint": "number.oven_target"}
+    )
+    assert result["errors"] == {"base": "no_off"}
+
+
+async def test_flow_with_a_script_and_reconfigure_back_to_manual(hass: HomeAssistant):
+    result = await _to_oven_step(hass)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"oven_kind": "script"})
+    assert result["step_id"] == "oven_script"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"oven_script": "script.oven"})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    assert entry.data["oven_script"] == "script.oven"
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_RECONFIGURE, "entry_id": entry.entry_id}
+    )
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"probe_entity": PROBE})
+    assert result["step_id"] == "oven"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"oven_kind": "manual"})
+    assert result["type"] is FlowResultType.ABORT and result["reason"] == "reconfigure_successful"
+    assert entry.data["oven_kind"] == "manual"
+    assert "oven_script" not in entry.data

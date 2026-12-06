@@ -2,12 +2,13 @@
   "config": {
     "abort": {
       "single_instance_allowed": "Ribbesteker is already set up.",
-      "reconfigure_successful": "Saved."
+      "reconfigure_successful": "Saved.",
+      "no_programs": "The program entity has no options to choose from."
     },
     "step": {
       "user": {
         "title": "Ribbesteker",
-        "description": "Pick the core temperature probe, and where to send notifications. The oven is set by hand in this version: you are told what to set it to.",
+        "description": "Pick the core temperature probe and where to send notifications. The oven comes next.",
         "data": {
           "name": "Name",
           "probe_entity": "Core temperature probe",
@@ -26,8 +27,57 @@
           "probe_entity": "Core temperature probe",
           "notify_services": "Notify services",
           "persistent_notification": "Also show notifications in Home Assistant"
+        },
+        "description": "The oven comes next."
+      },
+      "oven": {
+        "title": "The oven",
+        "description": "How should the oven be set? Manual: you are told what to set it to. Entities: Ribbesteker sets it through the entities of your oven integration (Electrolux, ESPHome and so on). Script: a script of yours is called with `temperature` and `mode`.",
+        "data": {
+          "oven_kind": "Oven control"
+        }
+      },
+      "oven_entities": {
+        "title": "Oven entities",
+        "description": "Only the setpoint is required. Ribbesteker never sets more than 210 °C and never turns on the grill.",
+        "data": {
+          "oven_setpoint": "Setpoint (target temperature)",
+          "oven_mode": "Program",
+          "oven_power": "Power",
+          "oven_start_button": "Start button",
+          "oven_stop_button": "Stop button",
+          "oven_temperature": "Oven temperature sensor",
+          "oven_ready": "Remote control enabled"
+        },
+        "data_description": {
+          "oven_mode": "The program select. You map its options to top and bottom heat, fan and off next.",
+          "oven_power": "A switch, input boolean, climate or water heater that turns the oven on and off.",
+          "oven_start_button": "Instead of a power switch: pressed after the first setting.",
+          "oven_stop_button": "Instead of a power switch: pressed to turn the oven off.",
+          "oven_temperature": "Shown next to the target. Not used for control yet.",
+          "oven_ready": "Commands are only sent while this is on."
+        }
+      },
+      "oven_modes": {
+        "title": "Oven programs",
+        "description": "Pick the options of {entity} for each way of heating. Never a grill program.",
+        "data": {
+          "conventional": "Top and bottom heat",
+          "fan": "Fan",
+          "off": "Off (optional)"
+        }
+      },
+      "oven_script": {
+        "title": "Oven script",
+        "description": "The script is called with the variables `temperature` (°C, or none when off) and `mode` (conventional, fan or off).",
+        "data": {
+          "oven_script": "Script"
         }
       }
+    },
+    "error": {
+      "no_off": "Ribbesteker must be able to turn the oven off: pick a power switch, a stop button, a climate entity, or an \"off\" program.",
+      "grill_not_allowed": "Grill programs are never used: you turn the grill on yourself."
     }
   },
   "options": {
@@ -40,34 +90,61 @@
           "turn_off_on_abort": "Turn the oven off on abort",
           "max_oven_temp": "Highest oven temperature",
           "probe_stale_minutes": "Probe counts as lost after",
-          "probe_max_plausible": "Highest plausible core temperature"
+          "probe_max_plausible": "Highest plausible core temperature",
+          "command_order": "Command order",
+          "command_delay": "Delay between commands",
+          "readback_delay": "Check the oven after"
         },
         "data_description": {
           "wait_for_confirm": "Steps with an action (flip, add vegetables) wait for Done before their oven change and timer start.",
-          "max_oven_temp": "Never more than 210 °C."
+          "max_oven_temp": "Never more than 210 °C.",
+          "command_order": "Some ovens reset the temperature when the program changes.",
+          "readback_delay": "Cloud integrations can be slow. If the oven does not show the setting by then, it is sent once more, then you are asked to do it by hand."
         }
       }
     }
   },
   "entity": {
     "binary_sensor": {
-      "action_required": { "name": "Action required" },
-      "off_track": { "name": "Off track" }
+      "action_required": {
+        "name": "Action required"
+      },
+      "off_track": {
+        "name": "Off track"
+      }
     },
     "button": {
-      "start": { "name": "Start" },
-      "confirm_step": { "name": "Done" },
-      "oven_set": { "name": "Oven set" },
-      "skip_phase": { "name": "Skip step" },
-      "abort": { "name": "Abort" },
-      "reset": { "name": "Reset" }
+      "start": {
+        "name": "Start"
+      },
+      "confirm_step": {
+        "name": "Done"
+      },
+      "oven_set": {
+        "name": "Oven set"
+      },
+      "skip_phase": {
+        "name": "Skip step"
+      },
+      "abort": {
+        "name": "Abort"
+      },
+      "reset": {
+        "name": "Reset"
+      }
     },
     "datetime": {
-      "start_time": { "name": "Start time" }
+      "start_time": {
+        "name": "Start time"
+      }
     },
     "select": {
-      "recipe": { "name": "Recipe" },
-      "estimate": { "name": "Estimate" }
+      "recipe": {
+        "name": "Recipe"
+      },
+      "estimate": {
+        "name": "Estimate"
+      }
     },
     "sensor": {
       "status": {
@@ -84,13 +161,32 @@
           "aborted": "Aborted"
         }
       },
-      "phase": { "name": "Phase" },
-      "target_oven_temp": { "name": "Target oven temperature" },
-      "expected_core_temp": { "name": "Expected core temperature" },
-      "core_rate": { "name": "Core rate" },
-      "next_step": { "name": "Next step" },
-      "next_step_at": { "name": "Next step at" },
-      "predicted_finish": { "name": "Predicted finish" }
+      "phase": {
+        "name": "Phase"
+      },
+      "target_oven_temp": {
+        "name": "Target oven temperature"
+      },
+      "expected_core_temp": {
+        "name": "Expected core temperature"
+      },
+      "core_rate": {
+        "name": "Core rate"
+      },
+      "next_step": {
+        "name": "Next step"
+      },
+      "next_step_at": {
+        "name": "Next step at"
+      },
+      "predicted_finish": {
+        "name": "Predicted finish"
+      }
+    },
+    "switch": {
+      "oven_control": {
+        "name": "Oven control"
+      }
     }
   },
   "services": {
@@ -98,9 +194,18 @@
       "name": "Start",
       "description": "Start a cook. Without a start time the food goes in now.",
       "fields": {
-        "recipe": { "name": "Recipe", "description": "Recipe id. Default: the selected recipe." },
-        "start_time": { "name": "Start time", "description": "When the food goes in. The steps before (tempering, preheating) are planned back from it." },
-        "estimate": { "name": "Estimate", "description": "Estimate id, e.g. thin, normal or thick for the ribbe." }
+        "recipe": {
+          "name": "Recipe",
+          "description": "Recipe id. Default: the selected recipe."
+        },
+        "start_time": {
+          "name": "Start time",
+          "description": "When the food goes in. The steps before (tempering, preheating) are planned back from it."
+        },
+        "estimate": {
+          "name": "Estimate",
+          "description": "Estimate id, e.g. thin, normal or thick for the ribbe."
+        }
       }
     },
     "confirm_step": {
@@ -119,7 +224,10 @@
       "name": "Extend step",
       "description": "Make the current step longer, or shorter with a negative number.",
       "fields": {
-        "minutes": { "name": "Minutes", "description": "Minutes to add." }
+        "minutes": {
+          "name": "Minutes",
+          "description": "Minutes to add."
+        }
       }
     },
     "abort": {
@@ -129,6 +237,22 @@
     "reset": {
       "name": "Reset",
       "description": "From done or aborted back to idle."
+    }
+  },
+  "selector": {
+    "oven_kind": {
+      "options": {
+        "manual": "Manual: tell me what to set",
+        "entities": "Entities of my oven",
+        "script": "A script"
+      }
+    },
+    "command_order": {
+      "options": {
+        "mode_temp_power": "Program, temperature, start",
+        "power_mode_temp": "Start, program, temperature",
+        "temp_mode_power": "Temperature, program, start"
+      }
     }
   }
 }
