@@ -1,0 +1,21 @@
+{
+  "name": "ribbesteker-panel",
+  "private": true,
+  "version": "0.5.0",
+  "type": "module",
+  "description": "Recipe panel for the Ribbesteker Home Assistant integration",
+  "scripts": {
+    "build": "tsc --noEmit && vite build",
+    "watch": "vite build --watch",
+    "test": "vitest run",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "lit": "^3.3.3"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "vite": "^7.3.8",
+    "vitest": "^3.2.7"
+  }
+}

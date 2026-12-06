@@ -15,6 +15,7 @@ from homeassistant.helpers.typing import ConfigType
 from .const import DOMAIN, PLATFORMS
 from .coordinator import RibbeCoordinator
 from .data import DATA_KEY, RibbeData
+from .panel import async_register_panel
 from .recipe_store import RecipeStore
 from .services import async_register_services
 from .websocket_api import async_register_websocket_commands
@@ -30,6 +31,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     hass.data[DATA_KEY] = RibbeData(recipes)
     async_register_services(hass)
     async_register_websocket_commands(hass)
+    await async_register_panel(hass)
     return True
 
 

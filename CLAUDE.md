@@ -20,6 +20,10 @@ milestones, including which one is done. Keep it up to date when a decision chan
 - Tests: `.venv/bin/pytest`. It runs in asyncio "auto" mode, as the Home Assistant
   test plugin expects. `tests/ha/` holds the Home Assistant tests (config flow, a cook
   through the entities, websocket API); the rest test `core/` without Home Assistant.
+- Panel (`frontend/`, Lit + TypeScript + Vite): `cd frontend && npm install`, then
+  `npm test` (vitest) and `npm run build`. The build goes to
+  `custom_components/ribbesteker/frontend/dist/` and is committed: rebuild after every
+  change to `frontend/src/`. Use HA's theme variables, not HA's internal `ha-*` elements.
 - Simulate a cook: `.venv/bin/python scripts/simulate.py --rib thick --estimate normal --events`
   (`--recipe file.json` for another recipe)
 

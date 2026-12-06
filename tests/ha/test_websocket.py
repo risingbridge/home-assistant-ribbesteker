@@ -114,6 +114,8 @@ async def test_simulate_builtin_per_estimate(ws):
         assert result["timeline"][-1]["phase"] == "rest"
         assert result["curve"]["columns"] == ["minutes", "core", "oven"]
         assert len(result["curve"]["points"]) > 50
+        # The built-in recipe previews without warnings: the probe stays put.
+        assert result["alerts"] == []
     # Thin 6 h, normal 7 h, thick 8.5 h, give or take the confirms.
     assert finishes["thin"] < finishes["normal"] < finishes["thick"]
     assert abs(finishes["normal"] - 420) <= 15

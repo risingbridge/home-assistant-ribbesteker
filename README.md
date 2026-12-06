@@ -9,12 +9,14 @@ See [PLAN.md](PLAN.md) for the design and milestones.
 
 ## Status
 
-Milestones 1–4 are built: the cooking logic in `custom_components/ribbesteker/core/`,
+Milestones 1–5 are built: the cooking logic in `custom_components/ribbesteker/core/`,
 which does not depend on Home Assistant, runs any recipe written as JSON (the NRK ribbe is
 the built-in one), and the Home Assistant integration follows a cook with a probe. It
 sets the oven through the entities of your oven integration (or a script), checks that
 the oven followed, and falls back to telling you what to set. It has been tested against
-a fake oven, not yet a real one. The recipe panel comes in milestone 5.
+a fake oven, not yet a real one. A sidebar panel, Ribbesteker (for admins), lists the
+recipes and lets you duplicate, edit, import, export and preview them in a simulated
+cook.
 
 ## Trying it in Home Assistant
 
@@ -45,4 +47,14 @@ Simulate a cook:
 ```bash
 .venv/bin/python scripts/simulate.py --rib thick --estimate normal
 .venv/bin/python scripts/simulate.py --now 08:30 --start 10:00 --events
+```
+
+The recipe panel's source is in `frontend/` (Lit and TypeScript). The built file,
+`custom_components/ribbesteker/frontend/dist/ribbesteker-panel.js`, is committed, so
+rebuild it after changing the source:
+
+```bash
+cd frontend && npm install
+npm test
+npm run build
 ```

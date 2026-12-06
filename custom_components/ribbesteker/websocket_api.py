@@ -14,7 +14,7 @@ from homeassistant.util import dt as dt_util
 from .core.engine import CookError, Event, EventKind
 from .core.recipe import MAX_OVEN_TEMP, Recipe
 from .core.recipe_schema import RecipeError, parse_recipe, recipe_to_dict, validate_recipe
-from .core.simulator import RIB_K, k_for_checkpoint, simulate
+from .core.simulator import RIB_K, SimUser, k_for_checkpoint, simulate
 from .data import DATA_KEY
 from .recipe_store import RecipeStoreError
 
@@ -252,6 +252,10 @@ def run_simulation(
         food_k=food_k,
         start_core=start_core,
         estimate=estimate.id if estimate else None,
+        # A preview of the recipe: the probe stays put. The default user moves it in
+        # the NRK recipe's "slow" phase to test the probe_moved alert, which would show
+        # up as a warning here.
+        user=SimUser(probe_moved_phase=None),
     )
     end = result.finished_at or (result.trace[-1].at if result.trace else begin)
 

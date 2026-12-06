@@ -108,12 +108,13 @@ custom_components/ribbesteker/
   services.yaml
   strings.json
   translations/en.json, nb.json
-frontend/                # (§9) panel source: Lit + TypeScript, built with Vite
+frontend/                # (§9) panel source: Lit + TypeScript, built with Vite, vitest tests
 scripts/simulate.py      # CLI: simulate a cook and print the timeline
 tests/
   test_recipe.py  test_recipe_schema.py  test_predictor.py  test_engine.py
   test_simulation.py  test_golden.py  golden/m1_simulations.json   # M1–M2, no HA
-  ha/                    # M3, pytest-homeassistant-custom-component: config flow, cook, websocket
+  ha/                    # M3–M5, pytest-homeassistant-custom-component: config flow, cook,
+                         #   oven, websocket, panel registration
 ```
 
 **Main design rule:** nothing in `core/` imports Home Assistant, and the engine never
@@ -477,11 +478,46 @@ for a real Christmas.
      confirmed one is not. "Oven set" after a failure counts as confirmed.
    - Setpoints in °F are converted (the entity's unit, or HA's unit for climate).
    - The script gets `temperature` (°C, or none when off) and `mode`; it is not read back.
-5. **M5 – Recipe panel:** the sidebar panel with the Recipes tab: list, duplicate,
+5. **M5 – Recipe panel: ✅ built and tested in a browser against a throwaway Home
+   Assistant.** The sidebar panel with the Recipes tab: list, duplicate,
    delete, import and export JSON files, the phase editor with live validation, and the
    preview (simulated timeline and core curve per estimate). *Done when:* a copy of the
    NRK ribbe can be edited, exported, imported again and cooked in simulation, all from
    the panel.
+   `panel.py`, `frontend/` (Lit 3, TypeScript 5, Vite 7, vitest), the built
+   `custom_components/ribbesteker/frontend/dist/ribbesteker-panel.js` (83 kB, 22 kB
+   gzipped), 17 vitest tests for the form ↔ JSON helpers (`frontend/src/model.ts`) and 3
+   more pytest tests (189 in all) for the panel registration.
+   Decisions made while building:
+   - The sidebar entry is "Ribbesteker" with `mdi:chef-hat`, so it is not confused with
+     the "Ribbe" cook dashboard. It is registered with `panel_custom.async_register_panel`
+     (a module URL with a hash of the build, so browsers load a new build at once).
+   - The panel is only registered when `frontend` is loaded (not in the tests); a missing
+     build is a warning, not an error. `manifest.json` lists `frontend` and `panel_custom`
+     in `after_dependencies`.
+   - The editor has three tabs: the form, the JSON (kept in sync both ways; a JSON
+     syntax error blocks saving) and the preview. Validation runs in the integration
+     (250 ms after the last edit), so the panel and the validator never disagree. Errors
+     show next to their field; the rest are listed with a readable path ("Phase 4
+     (Stage 2) › oven › temp").
+   - A new recipe's id follows its name until the id is edited, and cannot change once
+     saved (duplicate to get a new id). Built-in recipes open read-only, with Duplicate.
+   - Changing how a phase ends moves its length between `duration_minutes` and
+     `nominal_minutes`; "on confirm" with the oven on adds a deadline (4× the length) that
+     turns the oven off.
+   - Import with an id that exists asks: replace, or keep both (the import gets a new
+     id). A built-in id can only be kept as a copy.
+   - The preview simulates every estimate in turn, 600 ms after the last edit. The
+     simulated user does not move the probe here (the default simulated user does so in
+     the NRK recipe's "slow" phase to test the `probe_moved` alert, which would show as a
+     warning on every preview). The oven curve goes above 210 °C in the grill phase:
+     that is the grill the user turns on, and the legend says so.
+   - Testing against a real Home Assistant: a throwaway config with the repository's
+     `custom_components/ribbesteker` symlinked in, `fake_kitchen.yaml` as a package,
+     `frontend:` and `http` on 127.0.0.1, run with `.venv/bin/python -m homeassistant
+     --config <dir> --skip-pip`. The frontend needs `home-assistant-frontend` and the
+     requirements of the default integrations (hassil, home-assistant-intents, …) in the
+     venv; they are not in `pyproject.toml`.
 6. **M6 – Comfort:** the Cook tab in the panel (live timeline, core against the expected
    curve, the step buttons), polish of the fallback dashboard, actionable notifications in
    the companion app, a dry run at 60× speed against the fake oven. A blueprint, "Status
@@ -495,8 +531,8 @@ for a real Christmas.
 ## 7. Decisions
 | Question | Decision |
 |---|---|
-| Oven | Generic: the user picks the entities (or a script). The user's Electrolux (via HACS) can set the temperature and report the oven temperature and the probe temperature; that is assumed until it can be tested. Development uses a fake oven |
-| Meat thermometer | Any `sensor` with a temperature, from the oven's own probe or another one. Probes from real-time (1 s) to every 30 s or slower are supported (§4) |
+| Oven | Optional: without a connected oven the integration runs in manual mode and tells you what to set. Generic: the user picks the entities (or a script). The user's Electrolux (via HACS) can set the temperature and report the oven temperature and the probe temperature; that is assumed until it can be tested. Development uses a fake oven |
+| Meat thermometer | **Required**: there is no mode without a probe. Any `sensor` with a temperature, from the oven's own probe or another one. Probes from real-time (1 s) to every 30 s or slower are supported (§4) |
 | Timing | Counted forward from the start time (the rib goes in), with an optional scheduled start |
 | Automation at the top end | The integration may take the oven to 210 °C. Grill is always manual |
 | Distribution | Personal use first. HACS later if it works well |
@@ -670,8 +706,8 @@ temperature, read-back and command timing.
 
 ### 9.6 The sidebar panel
 - **Registration:** `panel.py` serves the built JS with `hass.http.async_register_static_paths`
-  and adds a "Ribbe" sidebar entry (`mdi:pig-variant`) with
-  `frontend.async_register_built_in_panel(..., "custom", ..., require_admin=True)`.
+  and adds a "Ribbesteker" sidebar entry (`mdi:chef-hat`) with
+  `panel_custom.async_register_panel(..., require_admin=True)`.
   **The panel is admin-only to begin with**, and so is every websocket command. Opening it
   to everyone later (for example the Cook tab for the family) means: drop `require_admin`
   on the panel, open the read and cook commands to all users, and keep every write
@@ -725,7 +761,8 @@ users later.
 - HA: store and websocket tests with `pytest-homeassistant-custom-component`, including
   admin-only writes, import conflicts, and "a running cook uses a copy".
 - Panel: build check in CI later, and a manual run-through in the browser for each
-  milestone. Unit tests only for the form ↔ JSON mapping.
+  milestone. Unit tests (vitest) only for the form ↔ JSON mapping, plus pytest for the
+  panel registration.
 
 ### 9.9 Decided
 - **Kinds of recipes:** timed stages with core guards (the ribbe), and phases that end
