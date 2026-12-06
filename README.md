@@ -30,6 +30,8 @@ probe, to try the steps, notifications and automations before the day.
 3. Settings → Devices & services → Add integration → Ribbesteker. Pick the probe, your
    phone's notify service, and the oven: manual, its entities, or a script.
 4. Add `dashboards/ribbe.yaml` as a dashboard (the file says how).
+   To build your own, see [docs/dashboards.md](docs/dashboards.md): every entity,
+   attribute and service, ready-made cards, and a complete kitchen dashboard.
 
 Phone notifications (`notify.mobile_app_*`) get Done and Oven set buttons. For a light
 that shows the cook, import the blueprint
