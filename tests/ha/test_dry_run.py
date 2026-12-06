@@ -7,13 +7,14 @@ from datetime import timedelta
 import pytest
 from pytest_homeassistant_custom_component.common import async_capture_events, async_fire_time_changed
 
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 
 from custom_components.ribbesteker.const import DOMAIN, EVENT_STEP
 
 from .conftest import set_probe
-from .test_oven import SETPOINT, fake_oven, oven, oven_entry, setup
+from .test_oven import POWER, SETPOINT, fake_oven, oven, oven_entry, setup
 
 STATUS = "sensor.ribbe_status"
 
@@ -121,3 +122,40 @@ async def test_dry_run_needs_an_oven_to_drive_one(hass: HomeAssistant, loaded):
     with pytest.raises(ServiceValidationError):
         await dry_run(hass, use_oven=True)
     assert loaded.runtime_data.dry_run is None
+
+
+async def test_reload_during_a_dry_run_turns_the_oven_off(hass: HomeAssistant, freezer):
+    # Nothing of the dry run is saved: after the reload nobody would know the oven is on.
+    await fake_oven(hass)
+    entry = await setup(hass, oven_entry())
+    await dry_run(hass, speed=60, use_oven=True)
+    await run_for(hass, freezer, 5)
+    assert oven(hass)[2] == "on"
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert oven(hass)[2] == "off"
+    assert entry.runtime_data.dry_run is None
+    assert hass.states.get(STATUS).state == "idle"
+
+
+async def test_ha_stop_during_a_dry_run_turns_the_oven_off(hass: HomeAssistant, freezer):
+    # Home Assistant does not unload config entries when it stops.
+    await fake_oven(hass)
+    await setup(hass, oven_entry())
+    await dry_run(hass, speed=60, use_oven=True)
+    await run_for(hass, freezer, 5)
+    assert oven(hass)[2] == "on"
+    hass.bus.async_fire(EVENT_HOMEASSISTANT_STOP)
+    await hass.async_block_till_done()
+    assert oven(hass)[2] == "off"
+
+
+async def test_reload_after_a_dry_run_without_the_oven_leaves_it_alone(hass: HomeAssistant, freezer):
+    await fake_oven(hass)
+    entry = await setup(hass, oven_entry())
+    await hass.services.async_call("input_boolean", "turn_on", {"entity_id": POWER}, blocking=True)
+    await dry_run(hass, speed=60)
+    await run_for(hass, freezer, 5)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert oven(hass)[2] == "on"

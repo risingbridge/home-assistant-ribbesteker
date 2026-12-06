@@ -129,6 +129,25 @@ async def test_probe_stale_is_a_problem_and_a_rereported_value_is_fresh(
     assert status(hass) == "cooking"
 
 
+async def test_stale_probe_does_not_wake_the_coordinator_at_once(
+    hass: HomeAssistant, loaded, freezer
+):
+    # A wakeup in the past fires at once, schedules the next one at once, and so on.
+    await press(hass, "start")
+    await press(hass, "oven_set")
+    await advance(hass, freezer, 6)
+    assert status(hass) == "problem"
+    coordinator = loaded.runtime_data
+    ticks = []
+    real_tick = coordinator.engine.tick
+    coordinator.engine.tick = lambda now: ticks.append(now) or real_tick(now)
+    for _ in range(3):
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+    assert coordinator._wakeup_at > dt_util.utcnow()
+    assert ticks == []
+
+
 async def test_unavailable_probe_counts_as_no_reading(hass: HomeAssistant, loaded, freezer):
     await press(hass, "start")
     await press(hass, "oven_set")
@@ -245,3 +264,29 @@ def test_probe_in_fahrenheit_is_converted():
     assert probe_celsius(State(PROBE, "unavailable")) is None
     assert probe_celsius(State(PROBE, "n/a")) is None
     assert probe_celsius(None) is None
+
+
+async def test_extend_refused_at_a_phase_end_still_sends_the_next_step(
+    hass: HomeAssistant, loaded, freezer
+):
+    """+5 min pressed as the 210 °C stage ends, before its timer has fired."""
+    await press(hass, "start")
+    await press(hass, "oven_set")
+    coordinator = loaded.runtime_data
+    for _ in range(4):  # render, slow, stage3, stage4
+        await hass.services.async_call(DOMAIN, "skip_phase", {}, blocking=True)
+    await hass.async_block_till_done()
+    assert coordinator.engine.state.phase == "stage5"
+    await press(hass, "oven_set")
+    events = async_capture_events(hass, EVENT_STEP)
+    freezer.tick(timedelta(minutes=14))
+    set_probe(hass, 95.0)  # keeps the probe fresh
+    await hass.async_block_till_done()
+    freezer.tick(timedelta(minutes=1, seconds=2))  # past the end; the timer has not run yet
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(DOMAIN, "extend_phase", {"minutes": 5}, blocking=True)
+    await hass.async_block_till_done()
+    assert coordinator.engine.state.phase == "grill"
+    assert [e.data["phase"] for e in events if e.data["type"] == "action_required"] == ["grill"]
+    assert status(hass) == "attention"
+    assert hass.states.get(STATUS).attributes["urgent"] is True

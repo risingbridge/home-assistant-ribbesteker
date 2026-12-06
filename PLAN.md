@@ -125,7 +125,7 @@ tests/
 **Main design rule:** nothing in `core/` imports Home Assistant, and the engine never
 reads the clock. Every call (`start`, `confirm`, `skip`, `extend`, `abort`,
 `update_probe`, `tick`) takes `now` and returns outputs: at most one `SetOven` command
-and a list of `Event`s. `next_wakeup()` says when to call `tick` next, and `snapshot(now)`
+and a list of `Event`s. `next_wakeup(now)` says when to call `tick` next, and `snapshot(now)`
 gives everything the entities show. That makes the whole 7-hour cook testable in
 milliseconds and lets us run a "simulate at 60× speed" mode.
 

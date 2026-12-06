@@ -1,7 +1,7 @@
 """The HA glue around the engine: probe, timers, storage, notifications, bus events.
 
 The engine never reads the clock. This class does: it passes ``now`` into every
-engine call, carries out the outputs, and calls ``tick`` at ``next_wakeup()``.
+engine call, carries out the outputs, and calls ``tick`` at ``next_wakeup(now)``.
 
 The oven: with oven control set up and switched on, an oven command goes to the
 ``OvenController``, which sets the oven and reads it back. Otherwise (no oven set up,
@@ -24,6 +24,7 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
     ATTR_UNIT_OF_MEASUREMENT,
+    EVENT_HOMEASSISTANT_STOP,
     STATE_UNAVAILABLE,
     STATE_UNKNOWN,
     UnitOfTemperature,
@@ -181,6 +182,7 @@ class RibbeCoordinator:
             async_track_time_interval(self.hass, self._on_refresh, REFRESH_INTERVAL),
             self.recipes.async_add_listener(self._on_recipes_changed),
             self.hass.bus.async_listen("mobile_app_notification_action", self._on_notification_action),
+            self.hass.bus.async_listen(EVENT_HOMEASSISTANT_STOP, self._on_ha_stop),
         ]
         self._handle(now, outputs, important=True)
         # A command sent before the restart may not have been checked.
@@ -203,9 +205,25 @@ class RibbeCoordinator:
             self._wakeup_unsub = None
         self._debouncer.async_shutdown()
         self._stop_dry_run_timer()
+        await self._async_dry_run_oven_off()
         if self.oven is not None:
             self.oven.cancel()
         await self._store.async_save(self._stored_data())
+
+    async def _on_ha_stop(self, _: HAEvent) -> None:
+        # Home Assistant does not unload config entries when it stops, so
+        # async_shutdown does not run on a restart.
+        await self._async_dry_run_oven_off()
+
+    async def _async_dry_run_oven_off(self) -> None:
+        """Turn the oven off if a dry run is driving it, as stop_dry_run does.
+
+        Nothing of a dry run is saved, so after a restart or reload nobody would
+        know the oven was heating.
+        """
+        run = self.dry_run
+        if self.oven is not None and run is not None and run.use_oven and self.engine.is_active:
+            await self.oven.async_turn_off_now()
 
     async def _async_restore(self) -> None:
         data = await self._store.async_load()
@@ -425,7 +443,7 @@ class RibbeCoordinator:
     @callback
     def _schedule_wakeup(self, now: datetime) -> None:
         # A dry run ticks every second instead (one cook minute at 60×).
-        wakeup = self.engine.next_wakeup() if self.dry_run is None else None
+        wakeup = self.engine.next_wakeup(now) if self.dry_run is None else None
         if wakeup is not None:
             wakeup = max(wakeup, now)
         if wakeup == self._wakeup_at:
@@ -514,6 +532,9 @@ class RibbeCoordinator:
         try:
             outputs = run(now)
         except CookError as err:
+            # The engine may have moved on to a due phase before it refused.
+            if err.outputs:
+                self._handle(now, err.outputs, important=True)
             raise ServiceValidationError(str(err)) from err
         self._handle(now, outputs, important=True)
 

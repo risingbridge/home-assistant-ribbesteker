@@ -69,7 +69,7 @@ def test_start_now_goes_to_first_cook_phase():
     assert engine.state.phase == "render"
     assert ovens(out) == [SetOven(170.0, OvenMode.CONVENTIONAL)]
     assert engine.state.phase_ends_at == m(60)
-    assert engine.next_wakeup() <= m(60)
+    assert engine.next_wakeup(T0) <= m(60)
     assert engine.state.estimate == "normal"
 
 
@@ -90,7 +90,7 @@ def test_scheduled_start_reminders_and_preheat():
     out = engine.start(m(-90), RIBBE, start_time=T0)  # 08:30, start at 10:00
     assert engine.state.phase == "planned"
     assert ovens(out) == []
-    assert engine.next_wakeup() == m(-60)
+    assert engine.next_wakeup(m(-90)) == m(-60)
 
     out = engine.tick(m(-60))
     assert engine.state.phase == "tempering"
@@ -303,7 +303,7 @@ def test_grill_is_never_commanded_and_confirm_turns_the_oven_off():
     out = engine.tick(end + timedelta(minutes=15))
     assert engine.state.phase == "done"
     assert events(out, EventKind.FINISHED)
-    assert engine.next_wakeup() is None
+    assert engine.next_wakeup(end + timedelta(minutes=15)) is None
 
 
 def test_grill_deadline_turns_the_oven_off():
@@ -351,6 +351,15 @@ def test_probe_stale_alert_raised_and_cleared():
     assert Alert.PROBE_STALE in [e.alert for e in events(out, EventKind.ALERT_CLEARED)]
 
 
+def test_next_wakeup_is_never_in_the_past_while_the_probe_is_stale():
+    # A wakeup in the past makes the caller wake at once, and again after that tick.
+    engine = started()
+    assert engine.next_wakeup(m(1)) == m(5) + timedelta(seconds=1)  # when it goes stale
+    engine.tick(m(20))
+    assert engine.snapshot(m(20)).alerts == {Alert.PROBE_STALE}
+    assert engine.next_wakeup(m(20)) == m(60)  # the phase end, not the stale time
+
+
 def test_probe_moved_alert():
     engine = started()
     run_to(engine, 70, 72.0)
@@ -372,7 +381,7 @@ def test_abort_turns_the_oven_off():
     out = engine.abort(m(10))
     assert engine.state.phase == "aborted"
     assert ovens(out) == [SetOven(None, OvenMode.OFF)]
-    assert engine.next_wakeup() is None
+    assert engine.next_wakeup(m(10)) is None
     assert engine.abort(m(11)) == []
 
 
@@ -408,6 +417,22 @@ def test_extend_without_timer_fails():
     engine.start(m(-10), RIBBE, start_time=T0)  # preheat waits for a confirm
     with pytest.raises(CookError):
         engine.extend(m(-9), 10)
+
+
+def test_extend_refused_after_a_due_phase_end_keeps_its_outputs():
+    # "+5 min" pressed just as the 210 °C stage ends, before the tick: the engine
+    # first moves on to the grill step, which has no timer, and then refuses.
+    engine = started()
+    while engine.state.phase != "stage5":
+        engine.skip(T0)
+    late = engine.state.phase_ends_at + timedelta(seconds=2)
+    engine.update_probe(late - timedelta(seconds=30), 95.0)
+    with pytest.raises(CookError) as caught:
+        engine.extend(late, 5)
+    assert engine.state.phase == "grill"
+    # The grill step's notification is not lost with the error.
+    assert required(caught.value.outputs) == ["grill"]
+    assert "grill" in [e.phase for e in events(caught.value.outputs, EventKind.PHASE_ENTERED)]
 
 
 # ----- status for automations ------------------------------------------------
@@ -488,10 +513,18 @@ def test_core_phase_respects_min_time():
     engine = roast_started(core=50.0)
     run_to(engine, 10, 57.0)  # at target long before the 30 min minimum
     assert engine.state.phase == "roast"
-    assert engine.next_wakeup() <= m(30)
+    assert engine.next_wakeup(m(10)) <= m(30)
     engine.tick(m(30))
     assert engine.state.phase == "rest"
     assert engine.state.history[-1] == ("rest", m(30))
+
+
+def test_next_wakeup_skips_a_passed_core_minimum():
+    engine = roast_started()
+    run_to(engine, 40, 50.0)  # past the 30 min minimum, below the target
+    assert engine.state.phase == "roast"
+    wakeup = engine.next_wakeup(m(40))
+    assert wakeup is not None and wakeup > m(40)
 
 
 def test_core_phase_max_time_alerts_and_moves_on():

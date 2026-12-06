@@ -3,7 +3,7 @@
 The engine is pure and deterministic: it never reads the clock. Every call takes
 ``now`` and returns a list of outputs, an oven command (``SetOven``) and/or
 events (``Event``). The HA layer carries out the oven command, turns events into
-notifications, and calls ``tick`` at ``next_wakeup()``.
+notifications, and calls ``tick`` at ``next_wakeup(now)``.
 
 Rules the engine follows, whatever the recipe says:
 - The oven is never set above the installation's ceiling (at most
@@ -44,7 +44,16 @@ STATE_VERSION = 2
 
 
 class CookError(Exception):
-    """A command that does not fit the current state, e.g. start while cooking."""
+    """A command that does not fit the current state, e.g. start while cooking.
+
+    ``outputs`` holds what the engine did before it found that out: a command first
+    handles every phase end that is due, and those outputs must still be carried
+    out (an oven command, the next step's notification).
+    """
+
+    def __init__(self, message: str, outputs: Optional[List["Output"]] = None) -> None:
+        super().__init__(message)
+        self.outputs: List[Output] = outputs or []
 
 
 class Alert(str, Enum):
@@ -419,8 +428,16 @@ class Engine:
     # Queries
     # ======================================================================
 
-    def next_wakeup(self) -> Optional[datetime]:
-        """The next time ``tick`` must be called, if nothing else happens first."""
+    def next_wakeup(self, now: datetime) -> Optional[datetime]:
+        """The next time ``tick`` must be called, if nothing else happens first.
+
+        Timers (phase end, deadline, max time, reminder) are returned even when
+        they are due, so a caller that has not ticked yet still handles them. The
+        times that only mean "look again" (the probe going stale, a core-ended
+        phase's minimum time) count only while they are ahead of ``now``: once
+        passed they stay passed, and returning them would wake the caller at once,
+        again and again. After them, probe readings drive the engine.
+        """
         st = self._state
         if not self.is_active:
             return None
@@ -428,10 +445,13 @@ class Engine:
         spec = self._spec()
         if spec is not None and spec.core_end is not None and st.phase_started_at is not None:
             min_at = st.phase_started_at + spec.core_end.min_duration
-            times.append(min_at)
+            if min_at > now:
+                times.append(min_at)
         last = self._tracker.last_reading
         if self._is_probe_phase() and last is not None:
-            times.append(last.at + self._settings.probe_stale_after + timedelta(seconds=1))
+            stale_at = last.at + self._settings.probe_stale_after + timedelta(seconds=1)
+            if stale_at > now:
+                times.append(stale_at)
         candidates = [t for t in times if t is not None]
         return min(candidates) if candidates else None
 
@@ -628,7 +648,14 @@ class Engine:
         out: List[Output] = []
         self._advance(now, out)
         if apply is not None:
-            apply(out)
+            try:
+                apply(out)
+            except CookError as err:
+                # Keep what the catch-up above did: its outputs go with the error.
+                self._reminders(now, out)
+                self._update_alerts(now, out)
+                err.outputs = self._finalize(out)
+                raise
             self._advance(now, out)
         self._reminders(now, out)
         self._update_alerts(now, out)

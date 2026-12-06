@@ -306,6 +306,26 @@ class OvenController:
         if self.state in (STATE_SENDING, STATE_VERIFYING):
             self.state = STATE_IDLE
 
+    async def async_turn_off_now(self) -> None:
+        """Turn the oven off and wait for it, without read-back or retry.
+
+        For a shutdown, when there is no later to check in or retry: the entry is
+        going away, so nothing is reported back either.
+        """
+        self.cancel()
+        command = SetOven(None, OvenMode.OFF)
+        try:
+            steps, _ = plan_steps(self.cfg, command, was_on=True)
+        except CannotControl as err:
+            _LOGGER.warning("Could not turn the oven off: %s", err)
+            return
+        for step in steps:
+            try:
+                await self._hass.services.async_call(step.domain, step.service, step.data, blocking=True)
+            except HomeAssistantError as err:
+                _LOGGER.warning("Could not turn the oven off: %s", err)
+                return
+
     @callback
     def _start_send(self) -> None:
         self._task = self._hass.async_create_task(self._send(), "ribbesteker oven command")
