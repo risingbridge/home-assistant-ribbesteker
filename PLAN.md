@@ -414,7 +414,9 @@ for a real Christmas.
      `Engine.reset()` goes from done or aborted back to idle.
    - The stored cook state (version 2) carries the recipe copy. Version 1 states are
      rejected; there were no real cooks stored yet.
-   - The built-in recipe's texts are in English (`"language": "en"`).
+   - The built-in recipe's texts are in NRK's original Norwegian (`"language": "nb"`),
+     at the user's request. The integration's own texts (oven instructions, notification
+     frames, the panel) are still English, so a cook mixes the two (§8).
    - Reading the built-in recipe files blocks, so the HA layer must do it in an executor.
 3. **M3 – HA integration, manual oven: ✅ built, still to try in a real Home Assistant.**
    `__init__.py`, `config_flow.py` (with options and reconfigure), `coordinator.py`,

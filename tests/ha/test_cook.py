@@ -162,7 +162,7 @@ async def test_scheduled_start_and_locked_selects(hass: HomeAssistant, loaded, f
     start = dt_util.utcnow() + timedelta(hours=3)
     await hass.services.async_call(
         "select", "select_option",
-        {"entity_id": "select.ribbe_estimate", "option": "Thick (8–9 cm)"}, blocking=True,
+        {"entity_id": "select.ribbe_estimate", "option": "Tykk (8–9 cm)"}, blocking=True,
     )
     await hass.services.async_call(
         "datetime", "set_value",
@@ -170,13 +170,13 @@ async def test_scheduled_start_and_locked_selects(hass: HomeAssistant, loaded, f
     )
     await press(hass, "start")
     assert status(hass) == "scheduled"
-    assert hass.states.get("select.ribbe_estimate").state == "Thick (8–9 cm)"
+    assert hass.states.get("select.ribbe_estimate").state == "Tykk (8–9 cm)"
     assert dt_util.parse_datetime(hass.states.get("datetime.ribbe_start_time").state) == start.replace(microsecond=0)
 
     with pytest.raises(ServiceValidationError):
         await hass.services.async_call(
             "select", "select_option",
-            {"entity_id": "select.ribbe_estimate", "option": "Thin (2–4 cm)"}, blocking=True,
+            {"entity_id": "select.ribbe_estimate", "option": "Tynn (2–4 cm)"}, blocking=True,
         )
 
     # Tempering begins an hour before the start: an informational action.

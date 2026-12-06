@@ -196,7 +196,7 @@ async def test_cook_subscription(hass: HomeAssistant, loaded, hass_ws_client, fr
     result = next(m for m in msgs if m["type"] == "result")
     assert result["success"]
     assert next(m for m in msgs if m["type"] == "event")["event"]["selection"]["estimate"] == "thick"
-    assert hass.states.get("select.ribbe_estimate").state == "Thick (8–9 cm)"
+    assert hass.states.get("select.ribbe_estimate").state == "Tykk (8–9 cm)"
     await client.send_json({"id": 3, "type": "ribbesteker/cook/select", "estimate": "huge"})
     assert (await client.receive_json())["error"]["code"] == "not_allowed"
     await client.send_json({"id": 4, "type": "ribbesteker/cook/oven_control", "enabled": False})

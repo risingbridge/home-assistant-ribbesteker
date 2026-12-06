@@ -54,11 +54,11 @@ Its attributes:
 
 | Attribute | Example | |
 |---|---|---|
-| `action` | `Set the oven to 90 °C, fan. Turn the rib skin side up, …` | What to do now (oven change and step together), or none |
+| `action` | `Set the oven to 90 °C, fan. Snu ribba med svoren opp, …` | What to do now (oven change and step together), or none |
 | `urgent` | `true` | The waiting step is time-critical (the grill) |
 | `oven_change` | `true` | An oven change is waiting for "Oven set" |
 | `alerts` | `[probe_stale]` | Active problems, see below |
-| `phase`, `phase_name` | `slow`, `Stage 2: 90 °C` | The current step |
+| `phase`, `phase_name` | `slow`, `Trinn 2: 90 °C` | The current step |
 | `recipe`, `recipe_name` | `nrk_langtidsstekt_ribbe`, `Langtidsstekt ribbe (NRK)` | |
 | `since` | ISO time | When the status last changed |
 | `next_step_at` | ISO time | When the next step starts (planned) |
@@ -69,7 +69,7 @@ Its attributes:
 
 | Entity | State | Useful attributes |
 |---|---|---|
-| `sensor.ribbe_phase` | The step's name, e.g. `Stage 2: 90 °C` | `timeline` (every step with `name`, `start`, `end`, `status`: done / current / planned), `started_at`, `ends_at`, `awaiting_confirm`, `checkpoint_core` |
+| `sensor.ribbe_phase` | The step's name, e.g. `Trinn 2: 90 °C` | `timeline` (every step with `name`, `start`, `end`, `status`: done / current / planned), `started_at`, `ends_at`, `awaiting_confirm`, `checkpoint_core` |
 | `sensor.ribbe_next_step` | What comes next, e.g. the next action text, or `Ready to serve` | |
 | `sensor.ribbe_next_step_at` | Timestamp of the next step | |
 | `sensor.ribbe_predicted_finish` | Timestamp: ready to serve | |

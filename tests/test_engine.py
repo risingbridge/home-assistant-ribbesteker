@@ -585,7 +585,7 @@ def test_snapshot_values():
     run_to(engine, 30, 40.0)
     snap = engine.snapshot(m(30))
     assert snap.phase == "render"
-    assert snap.phase_name == "Stage 1: 170 °C"
+    assert snap.phase_name == "Trinn 1: 170 °C"
     assert snap.recipe_id == "nrk_langtidsstekt_ribbe"
     assert snap.next_phase == "slow"
     assert snap.next_phase_at == m(60)
