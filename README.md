@@ -9,14 +9,16 @@ See [PLAN.md](PLAN.md) for the design and milestones.
 
 ## Status
 
-Milestones 1–5 are built: the cooking logic in `custom_components/ribbesteker/core/`,
+Milestones 1–6 are built: the cooking logic in `custom_components/ribbesteker/core/`,
 which does not depend on Home Assistant, runs any recipe written as JSON (the NRK ribbe is
 the built-in one), and the Home Assistant integration follows a cook with a probe. It
 sets the oven through the entities of your oven integration (or a script), checks that
 the oven followed, and falls back to telling you what to set. It has been tested against
 a fake oven, not yet a real one. A sidebar panel, Ribbesteker (for admins), lists the
 recipes and lets you duplicate, edit, import, export and preview them in a simulated
-cook.
+cook. Its Cook tab follows the cook live, with a chart and the step buttons. A dry run
+(`ribbesteker.dry_run`, or the Cook tab) runs a whole cook at 60× speed with a simulated
+probe, to try the steps, notifications and automations before the day.
 
 ## Trying it in Home Assistant
 
@@ -29,7 +31,12 @@ cook.
    phone's notify service, and the oven: manual, its entities, or a script.
 4. Add `dashboards/ribbe.yaml` as a dashboard (the file says how).
 
-Automations can trigger on `sensor.ribbe_status` (idle, scheduled, preparing, cooking,
+Phone notifications (`notify.mobile_app_*`) get Done and Oven set buttons. For a light
+that shows the cook, import the blueprint
+`blueprints/automation/ribbesteker/status_light.yaml` (Settings → Automations →
+Blueprints → Import, or copy it into your config's `blueprints/automation/`).
+
+Automations can also trigger on `sensor.ribbe_status` (idle, scheduled, preparing, cooking,
 attention, problem, resting, done, aborted) or on the `ribbesteker_step` event.
 
 ## Development

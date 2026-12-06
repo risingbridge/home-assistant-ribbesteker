@@ -1,0 +1,124 @@
+blueprint:
+  name: Status light for Ribbesteker
+  description: >-
+    Shows the cook on a light, so you see from across the room when it is your turn.
+    Each state of the Ribbesteker status sensor gets a colour. "Your turn" and
+    "Problem" can flash; an urgent step (the grill) flashes longer. The light turns
+    off when there is no cook, and a while after the food is ready.
+  domain: automation
+  input:
+    status_entity:
+      name: Status sensor
+      description: The Ribbesteker status sensor.
+      default: sensor.ribbe_status
+      selector:
+        entity:
+          filter:
+            - integration: ribbesteker
+              domain: sensor
+    light_target:
+      name: Light
+      selector:
+        target:
+          entity:
+            - domain: light
+    brightness:
+      name: Brightness
+      default: 80
+      selector:
+        number:
+          min: 1
+          max: 100
+          unit_of_measurement: "%"
+    preparing_color:
+      name: Preparing (before the food goes in)
+      default: [255, 255, 255]
+      selector:
+        color_rgb:
+    cooking_color:
+      name: Cooking
+      default: [255, 120, 0]
+      selector:
+        color_rgb:
+    attention_color:
+      name: Your turn
+      default: [255, 200, 0]
+      selector:
+        color_rgb:
+    problem_color:
+      name: Problem
+      default: [255, 0, 0]
+      selector:
+        color_rgb:
+    resting_color:
+      name: Resting and ready
+      default: [0, 200, 0]
+      selector:
+        color_rgb:
+    flash:
+      name: Flash on "your turn" and problems
+      default: true
+      selector:
+        boolean:
+    off_after_done:
+      name: Turn off after the food is ready
+      description: Minutes the light stays green after the cook is done. 0 keeps it on.
+      default: 30
+      selector:
+        number:
+          min: 0
+          max: 240
+          unit_of_measurement: min
+
+mode: restart
+
+triggers:
+  - trigger: state
+    entity_id: !input status_entity
+    to: ~
+  - trigger: state
+    entity_id: !input status_entity
+    attribute: urgent
+
+variables:
+  status_entity: !input status_entity
+  flash: !input flash
+  brightness: !input brightness
+  off_after_done: !input off_after_done
+  colors:
+    preparing: !input preparing_color
+    cooking: !input cooking_color
+    attention: !input attention_color
+    problem: !input problem_color
+    resting: !input resting_color
+    done: !input resting_color
+  status: "{{ states(status_entity) }}"
+  urgent: "{{ state_attr(status_entity, 'urgent') | default(false, true) }}"
+
+actions:
+  - choose:
+      - conditions: "{{ status not in colors }}"
+        sequence:
+          - action: light.turn_off
+            target: !input light_target
+      - conditions: "{{ flash and status in ['attention', 'problem'] }}"
+        sequence:
+          - action: light.turn_on
+            target: !input light_target
+            data:
+              rgb_color: "{{ colors[status] }}"
+              brightness_pct: "{{ brightness }}"
+              flash: "{{ 'long' if urgent or status == 'problem' else 'short' }}"
+    default:
+      - action: light.turn_on
+        target: !input light_target
+        data:
+          rgb_color: "{{ colors[status] }}"
+          brightness_pct: "{{ brightness }}"
+      - if: "{{ status == 'done' and off_after_done | int > 0 }}"
+        then:
+          # The automation restarts on the next state change, which cancels this.
+          - delay:
+              minutes: "{{ off_after_done | int }}"
+          - action: light.turn_off
+            target: !input light_target

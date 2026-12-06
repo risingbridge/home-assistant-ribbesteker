@@ -10,9 +10,10 @@ from __future__ import annotations
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.typing import ConfigType
 
-from .const import DOMAIN, PLATFORMS
+from .const import DOMAIN, PLATFORMS, SIGNAL_UPDATE
 from .coordinator import RibbeCoordinator
 from .data import DATA_KEY, RibbeData
 from .panel import async_register_panel
@@ -42,6 +43,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: RibbeConfigEntry) -> boo
     entry.runtime_data = coordinator
     data.coordinator = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    async_dispatcher_send(hass, SIGNAL_UPDATE)  # the panel's live view
     return True
 
 
@@ -50,4 +52,5 @@ async def async_unload_entry(hass: HomeAssistant, entry: RibbeConfigEntry) -> bo
     if unloaded:
         await entry.runtime_data.async_shutdown()
         hass.data[DATA_KEY].coordinator = None
+        async_dispatcher_send(hass, SIGNAL_UPDATE)
     return unloaded

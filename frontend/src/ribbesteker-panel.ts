@@ -1,10 +1,12 @@
-// The Ribbesteker sidebar panel (PLAN.md §9.6): the recipe list and the recipe editor.
+// The Ribbesteker sidebar panel (PLAN.md §9.6): the Cook tab, and the Recipes tab with the
+// recipe list and the recipe editor.
 // Home Assistant sets the `hass`, `narrow` and `panel` properties.
 
 import { LitElement, css, html, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 
 import type { Hass } from "./api";
+import "./cook-view";
 import "./recipe-editor";
 import "./recipe-list";
 import { fire, icon, icons, shared, type AskOptions, type Choice } from "./ui";
@@ -21,6 +23,7 @@ export class RibbestekerPanel extends LitElement {
   @property({ attribute: false }) hass?: Hass;
   @property({ type: Boolean }) narrow = false;
 
+  @state() private tab: "cook" | "recipes" = "cook";
   @state() private view: View = { name: "list" };
   @state() private notice?: Notice;
   @state() private dialog?: AskOptions<unknown> & { resolve: (value: unknown) => void };
@@ -52,6 +55,30 @@ export class RibbestekerPanel extends LitElement {
       }
       header button.icon {
         color: inherit;
+      }
+      nav {
+        display: flex;
+        gap: 4px;
+        margin-left: 16px;
+        align-self: stretch;
+      }
+      nav button {
+        border: none;
+        border-radius: 0;
+        color: inherit;
+        opacity: 0.75;
+        padding: 0 14px;
+        border-bottom: 3px solid transparent;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        font-size: 13px;
+      }
+      nav button[aria-selected="true"] {
+        opacity: 1;
+        border-bottom-color: currentColor;
+      }
+      nav button:not(:disabled):hover {
+        background: rgba(255, 255, 255, 0.12);
       }
       main {
         max-width: 1100px;
@@ -141,9 +168,18 @@ export class RibbestekerPanel extends LitElement {
             </button>`
           : nothing}
         <span class="title">Ribbesteker</span>
+        <nav role="tablist">
+          ${(["cook", "recipes"] as const).map(
+            (tab) => html`<button role="tab" aria-selected=${this.tab === tab} @click=${() => (this.tab = tab)}>
+              ${tab === "cook" ? "Cook" : "Recipes"}
+            </button>`,
+          )}
+        </nav>
       </header>
       <main>
-        ${this.view.name === "list"
+        ${this.tab === "cook"
+          ? html`<rs-cook-view .hass=${this.hass} .ask=${this.ask} .narrow=${this.narrow}></rs-cook-view>`
+          : this.view.name === "list"
           ? html`<rs-recipe-list
               .hass=${this.hass}
               .ask=${this.ask}

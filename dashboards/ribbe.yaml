@@ -7,23 +7,71 @@
 # your oven's temperature sensor (or sensor.fake_probe and sensor.fake_oven_temperature
 # from fake_kitchen.yaml when testing). Without oven control, remove the
 # switch.ribbe_oven_control row.
+#
+# This dashboard needs no custom frontend. The Ribbesteker sidebar panel has a richer
+# Cook tab (live chart and timeline); this is the fallback, and works the same in the
+# companion app.
 title: Ribbe
 views:
   - title: Cook
     path: cook
     icon: mdi:pig-variant
     cards:
+      - type: markdown
+        content: >-
+          {% set s = 'sensor.ribbe_status' %}
+          {% if state_attr(s, 'dry_run') %}**Dry run**: simulated probe, nothing is saved.
+          Reset ends it.
+
+          {% endif %}
+          {% if states(s) in ['idle', 'unknown', 'unavailable'] %}
+          ## Ready for a cook
+
+          Choose the recipe and the start below, or use the
+          [Cook tab](/ribbesteker).
+          {% else %}
+          ## {{ state_attr(s, 'phase_name') }}
+
+          {{ state_translated(s) }}
+          {%- set at = state_attr(s, 'next_step_at') %}
+          {%- if at and states(s) not in ['done', 'aborted'] %} · next step
+          {{ relative_time(as_datetime(at)) if as_datetime(at) < now() else 'in ' ~ time_until(as_datetime(at)) }}
+          {%- endif %}
+          {%- set ready = state_attr(s, 'predicted_finish') %}
+          {%- if ready %} · ready {{ as_timestamp(ready) | timestamp_custom('%H:%M') }}{% endif %}
+          {% endif %}
       - type: conditional
         conditions:
           - condition: state
             entity: binary_sensor.ribbe_action_required
             state: "on"
         card:
-          type: markdown
-          content: >-
-            ## ⚠️ {{ state_attr('sensor.ribbe_status', 'action') }}
+          type: vertical-stack
+          cards:
+            - type: markdown
+              content: >-
+                ## ⚠️ {{ state_attr('sensor.ribbe_status', 'action') }}
 
-            Press **Oven set** when you have set the oven, and **Done** when the step is done.
+                Press **Oven set** when you have set the oven, and **Done** when the step
+                is done.
+            - type: horizontal-stack
+              cards:
+                - type: button
+                  entity: button.ribbe_oven_set
+                  name: Oven set
+                  icon: mdi:stove
+                  tap_action:
+                    action: perform-action
+                    perform_action: button.press
+                    target: {entity_id: button.ribbe_oven_set}
+                - type: button
+                  entity: button.ribbe_done
+                  name: Done
+                  icon: mdi:check-bold
+                  tap_action:
+                    action: perform-action
+                    perform_action: button.press
+                    target: {entity_id: button.ribbe_done}
       - type: conditional
         conditions:
           - condition: state
@@ -34,7 +82,20 @@ views:
           content: >-
             ## 🚨 Problem
 
-            {{ state_attr('binary_sensor.ribbe_off_track', 'alerts') | join(', ') }}
+            {% set texts = {
+              'probe_stale': 'No reading from the core thermometer. Check the probe.',
+              'probe_implausible': 'The core reading looks wrong. Is the probe touching bone, or out in the air?',
+              'core_behind': 'The core is behind the recipe, so this step has been extended.',
+              'probe_moved': 'The core dropped suddenly. Is the probe back in the thickest part?',
+              'checkpoint_no_probe': 'No core reading at the checkpoint; the plan uses your estimate.',
+              'core_low_at_exit': 'The core is low for the end of this step.',
+              'deadline_passed': 'Nobody confirmed in time, so the oven has been turned off.',
+              'core_target_not_reached': 'The core did not reach its target in time.',
+              'oven_not_following': 'The oven did not follow. Set it by hand, then press Oven set.',
+            } %}
+            {% for a in state_attr('binary_sensor.ribbe_off_track', 'alerts') or [] %}
+            - {{ texts.get(a, a) }}
+            {% endfor %}
       - type: glance
         show_name: true
         entities:
@@ -56,24 +117,6 @@ views:
           - entity: sensor.ribbe_predicted_finish
             format: time
           - entity: sensor.ribbe_core_rate
-      - type: horizontal-stack
-        cards:
-          - type: button
-            entity: button.ribbe_done
-            name: Done
-            icon: mdi:check-bold
-            tap_action:
-              action: perform-action
-              perform_action: button.press
-              target: {entity_id: button.ribbe_done}
-          - type: button
-            entity: button.ribbe_oven_set
-            name: Oven set
-            icon: mdi:stove
-            tap_action:
-              action: perform-action
-              perform_action: button.press
-              target: {entity_id: button.ribbe_oven_set}
       - type: history-graph
         title: Core against the recipe
         hours_to_show: 10
@@ -100,3 +143,15 @@ views:
           - entity: button.ribbe_skip_step
           - entity: button.ribbe_abort
           - entity: button.ribbe_reset
+          - type: button
+            name: Dry run at 60×
+            icon: mdi:fast-forward
+            action_name: Start
+            tap_action:
+              action: perform-action
+              perform_action: ribbesteker.dry_run
+              data: {speed: 60}
+              confirmation:
+                text: >-
+                  Run the whole cook at 60× with a simulated probe? The oven is not
+                  touched. Reset ends the dry run.

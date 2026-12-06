@@ -1,0 +1,64 @@
+import { describe, expect, it } from "vitest";
+
+import type { CookState, TimelineEntry } from "./api";
+import { alertText, chartSpan, cookNow, countdown, mergeHistory, ovenSteps, stepNumber } from "./cook";
+
+const iso = (minutes: number) => new Date(Date.UTC(2026, 11, 24, 10, 0) + minutes * 60000).toISOString();
+
+const timeline: TimelineEntry[] = [
+  { phase: "render", name: "Stage 1", start: iso(0), end: iso(60), status: "done", oven: { temp: 170, mode: "conventional" } },
+  { phase: "slow", name: "Stage 2", start: iso(60), end: iso(300), status: "current", oven: { temp: 90, mode: "fan" } },
+  { phase: "grill", name: "Grill", start: iso(300), end: iso(305), status: "planned", oven: null },
+  { phase: "rest", name: "Rest", start: iso(305), end: iso(315), status: "planned", oven: { temp: null, mode: "off" } },
+];
+
+describe("history", () => {
+  it("replaces on reset and adds only newer points", () => {
+    const first = mergeHistory([[1, 10, null]], { reset: true, points: [[5, 20, 170]] });
+    expect(first).toEqual([[5, 20, 170]]);
+    const more = mergeHistory(first, { reset: false, points: [[5, 20, 170], [65, 22, 170]] });
+    expect(more).toEqual([[5, 20, 170], [65, 22, 170]]);
+    expect(mergeHistory(more, { reset: false, points: [] })).toBe(more);
+  });
+});
+
+describe("clock", () => {
+  it("runs at the dry run's speed", () => {
+    const state = { now: iso(0), speed: 60 };
+    expect(cookNow(state, 1000, 2000) - Date.parse(iso(0))).toBe(60_000);
+    expect(cookNow({ ...state, speed: 1 }, 1000, 2000) - Date.parse(iso(0))).toBe(1000);
+  });
+
+  it("counts down in plain words", () => {
+    expect(countdown(-5)).toBe("now");
+    expect(countdown(30_000)).toBe("under a minute");
+    expect(countdown(12 * 60_000)).toBe("12 min");
+    expect(countdown(72 * 60_000)).toBe("1 h 12 min");
+    expect(countdown(120 * 60_000)).toBe("2 h");
+  });
+});
+
+describe("chart", () => {
+  it("carries the oven over a keep phase and ends with off", () => {
+    expect(ovenSteps(timeline).map((s) => s[2])).toEqual([170, 90, 90, null]);
+  });
+
+  it("spans the timeline and the history", () => {
+    const state = { timeline } as CookState;
+    const start = Date.parse(iso(0)) / 1000;
+    expect(chartSpan(state, [], start + 60)).toEqual([start, start + 315 * 60]);
+    expect(chartSpan(state, [[start - 600, 10, null]], start)[0]).toBe(start - 600);
+  });
+
+  it("numbers the steps", () => {
+    expect(stepNumber({ timeline } as CookState)).toEqual([2, 4]);
+    expect(stepNumber({ timeline: [] as TimelineEntry[] } as CookState)).toBeNull();
+  });
+});
+
+describe("alerts", () => {
+  it("has a text for every alert, and a fallback", () => {
+    expect(alertText("probe_stale")).toContain("core thermometer");
+    expect(alertText("something_new")).toBe("something new");
+  });
+});

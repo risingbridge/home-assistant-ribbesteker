@@ -99,7 +99,9 @@ custom_components/ribbesteker/
     builtin.py           # loads the built-in recipes
   recipes/               # built-in recipes, read-only: nrk_langtidsstekt_ribbe.json (done in M2)
   recipe_store.py        # (§9) the user's recipes in HA storage
-  websocket_api.py       # (§9) list/get/save/delete/validate/import/export/simulate
+  websocket_api.py       # (§9) recipes: list/get/save/…/simulate; cook: subscribe/select/oven_control
+  cook_view.py           # (M6) the cook as the panel's Cook tab sees it
+  dry_run.py             # (M6) the dry run's fast clock and simulated food and oven
   panel.py               # (§9) registers the sidebar panel and serves its JS
   frontend/dist/ribbesteker-panel.js   # (§9) built panel, committed so install needs no build
   coordinator.py         # HA glue: listen to the probe, timers, persistence, events
@@ -109,12 +111,15 @@ custom_components/ribbesteker/
   strings.json
   translations/en.json, nb.json
 frontend/                # (§9) panel source: Lit + TypeScript, built with Vite, vitest tests
+blueprints/automation/ribbesteker/status_light.yaml   # (M6) status light blueprint
+dashboards/ribbe.yaml    # the cook dashboard; fake_kitchen.yaml: a fake probe and oven
 scripts/simulate.py      # CLI: simulate a cook and print the timeline
 tests/
   test_recipe.py  test_recipe_schema.py  test_predictor.py  test_engine.py
   test_simulation.py  test_golden.py  golden/m1_simulations.json   # M1–M2, no HA
-  ha/                    # M3–M5, pytest-homeassistant-custom-component: config flow, cook,
-                         #   oven, websocket, panel registration
+  ha/                    # M3–M6, pytest-homeassistant-custom-component: config flow, cook,
+                         #   oven, websocket, panel registration, dry run, phone
+                         #   buttons, the blueprint
 ```
 
 **Main design rule:** nothing in `core/` imports Home Assistant, and the engine never
@@ -195,11 +200,13 @@ intervals) moves into the recipe (§9).
 
 **Services:** `ribbesteker.start` (optional recipe, start_time, estimate), `confirm_step`,
 `oven_set` (manual oven, M3), `skip_phase`, `extend_phase` (minutes), `abort`, `reset` (from
-`done` or `aborted` back to `idle`).
+`done` or `aborted` back to `idle`; it also ends a dry run), `dry_run` (M6: speed, start_in,
+auto_confirm, use_oven) and `stop_dry_run`.
 
 **Events:** `ribbesteker_step` (phase_entered, action_required, checkpoint_result,
 warning, finished) so users can build their own automations (TTS on a speaker,
-lights that blink when it's time to flip).
+lights that blink when it's time to flip). During a dry run every event has
+`dry_run: true`, and the status sensor has the attribute `dry_run`.
 
 ### The status sensor
 `sensor.ribbe_status` sums up the whole cook in one state, so an automation needs only
@@ -289,7 +296,10 @@ simple on/off cases. They are the same information as `attention` and `problem`.
   and the dashboard remains as the fallback that needs no custom frontend.
 
 **Notifications:** built in through the chosen `notify` target, with actionable
-notifications in the companion app ("Done ✔" → `confirm_step`).
+notifications in the companion app (M6): "Done" on a step and "Oven set" on an oven
+change, for `notify.mobile_app_*` targets only. Done carries the step
+(`RIBBESTEKER_DONE:slow`), so a late press, or the second of two phones, never confirms a
+later step. A confirmed step's notification is cleared on the phones.
 
 ---
 
@@ -518,10 +528,53 @@ for a real Christmas.
      --config <dir> --skip-pip`. The frontend needs `home-assistant-frontend` and the
      requirements of the default integrations (hassil, home-assistant-intents, …) in the
      venv; they are not in `pyproject.toml`.
-6. **M6 – Comfort:** the Cook tab in the panel (live timeline, core against the expected
+6. **M6 – Comfort: ✅ built and tested in a browser against a throwaway Home Assistant
+   with the fake oven.** The Cook tab in the panel (live timeline, core against the expected
    curve, the step buttons), polish of the fallback dashboard, actionable notifications in
    the companion app, a dry run at 60× speed against the fake oven. A blueprint, "Status
    light for Ribbesteker": pick a light and colours per state, without writing YAML.
+   `cook_view.py`, `dry_run.py`, the cook websocket commands, `frontend/src/cook-view.ts`
+   and `cook.ts`, `blueprints/automation/ribbesteker/status_light.yaml`. 7 more pytest
+   tests (196 in all): the dry run (a whole cook that leaves no trace, waiting for the
+   user, a start time and the fake oven, refusals), the phone buttons, the cook
+   subscription, and the blueprint run by HA's automation integration. 7 more vitest
+   tests (24) for the Cook tab helpers.
+   Decisions made while building:
+   - **Cook tab:** the panel opens on it. Idle: recipe, estimate and start time (the same
+     selection as the entities), with "ready about …" from a simulation, Start, and the
+     dry run. During a cook: the status, the step and what comes next with a countdown,
+     what to do now with Oven set / Done (an urgent step pulses), alerts in words, core,
+     rate, oven and ready time, a chart (core so far, the recipe's core curve, the oven
+     setting per step, the oven's own temperature if known, now), the timeline, and
+     +15 min, Skip step, Abort, and the oven control switch.
+   - It acts through the services, so it does exactly what the dashboard buttons do.
+     `ribbesteker/cook/subscribe` sends the whole state on every coordinator update
+     (a dispatcher signal, so it also follows a reload of the entry), with the chart
+     history in parts: everything first, then new points only.
+   - **History:** the coordinator keeps a core (and oven) reading a minute for the chart,
+     36 h at most, saved with the cook and started over at each start. The recorder is
+     not needed.
+   - **Dry run:** the real coordinator with a faster clock (`speed`, 1–600, default 60)
+     and a simulated probe (the core simulator's food model, heated by an oven model that
+     follows the engine's oven commands; the food heats as the estimate says). Everything
+     else is real: entities, notifications ("Dry run: " in the title), events, phone
+     buttons, automations. The engine ticks once a real second instead of at its wakeup
+     times. The real probe is ignored.
+   - The oven is only driven when asked (`use_oven`, off by default: "only with a fake
+     oven, or one you are watching"). Otherwise the oven steps are instructions, as with a
+     manual oven, so the user rehearses them. Stopping a dry run that drove the oven turns
+     it off.
+   - Nothing of a dry run is saved: the cook state from before it is set aside, comes back
+     when it ends (Reset or Stop dry run), and is what a restart finds. A real start is
+     refused while a dry run is on. `auto_confirm` confirms every step after 2 cook
+     minutes; `start_in` (cook minutes) tries the steps before the start.
+   - **Blueprint:** a colour per state (preparing, cooking, your turn, problem, resting
+     and done), brightness, flash on "your turn" (long when urgent) and on problems, off
+     when idle or aborted and a set time after done. It restarts on every change, which
+     cancels that delay.
+   - **Dashboard:** a header with the step, the status, a countdown and the ready time
+     (and a dry-run note); the action card holds the Oven set and Done buttons, so they
+     only show when needed; alerts in words; a dry-run button.
 7. **Later (if it works well):** HACS packaging (`hacs.json`, release workflow, CI),
    English translation in addition to Norwegian, P0 salting reminders, more built-in
    recipes, import and export services for automations and backups.
@@ -730,7 +783,7 @@ temperature, read-back and command timing.
   time) and the simulated core curve. It runs the core simulator through the websocket
   API, so it is cheap and catches odd recipes before cooking day.
 - **Cook tab (M6):** the live timeline, core against the expected curve, and the
-  step buttons. Until then the dashboard is the cook view.
+  step buttons (see M6 in §6). The dashboard stays as the fallback.
 
 ### 9.7 Websocket API (`websocket_api.py`)
 All commands are admin-only for now. The last column says which ones can open up to all
@@ -746,7 +799,9 @@ users later.
 | `ribbesteker/recipes/import` | JSON payload, plus `on_conflict: replace / keep_both` | admin |
 | `ribbesteker/recipes/export` | the recipe as a JSON file body. The browser does the download | all users |
 | `ribbesteker/recipes/simulate` | recipe + estimate → timeline and core curve | all users |
-| `ribbesteker/cook/subscribe` | (M6) live updates for the Cook tab | all users |
+| `ribbesteker/cook/subscribe` | (M6) the cook state now and on every change, for the Cook tab | all users |
+| `ribbesteker/cook/select` | (M6) recipe, estimate and start time of the next cook | admin |
+| `ribbesteker/cook/oven_control` | (M6) the same as `switch.ribbe_oven_control` | admin |
 
 ### 9.8 Testing
 - `core/`:

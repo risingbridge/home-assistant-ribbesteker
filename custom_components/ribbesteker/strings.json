@@ -236,7 +236,41 @@
     },
     "reset": {
       "name": "Reset",
-      "description": "From done or aborted back to idle."
+      "description": "From done or aborted back to idle. Ends a dry run."
+    },
+    "dry_run": {
+      "name": "Dry run",
+      "description": "Cook at high speed with a simulated probe, to try the steps, notifications, automations and oven before the day. The real cook state comes back when the dry run ends.",
+      "fields": {
+        "recipe": {
+          "name": "Recipe",
+          "description": "Recipe id. Default: the selected recipe."
+        },
+        "estimate": {
+          "name": "Estimate",
+          "description": "Estimate id. It also sets how fast the simulated food heats."
+        },
+        "speed": {
+          "name": "Speed",
+          "description": "How many times faster than real time. 60 runs a 7-hour cook in 7 minutes."
+        },
+        "start_in": {
+          "name": "Start in",
+          "description": "Cook minutes until the food goes in, to try the steps before the start. 0 puts it in at once."
+        },
+        "auto_confirm": {
+          "name": "Confirm by itself",
+          "description": "Confirm every step after 2 cook minutes, instead of waiting for you."
+        },
+        "use_oven": {
+          "name": "Drive the oven",
+          "description": "Send the oven commands to the oven that is set up. Off: only a simulated oven follows. Turn this on only with a fake oven, or an oven you are watching."
+        }
+      }
+    },
+    "stop_dry_run": {
+      "name": "Stop dry run",
+      "description": "End the dry run and bring back the cook state from before it."
     }
   },
   "selector": {

@@ -9,13 +9,16 @@ control switched off, or this oven cannot do the command) it becomes an instruct
 to the user ("Set the oven to 90 °C, fan") and a pending oven change, which shows as
 ``attention`` until the user presses "Oven set" (or Done). If the oven does not follow,
 the status is ``problem`` and the step becomes manual.
+
+The clock: everything here reads ``self.now()``. That is the real time, except during
+a dry run (``dry_run.py``), when it runs faster and the probe is simulated.
 """
 
 from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -36,6 +39,7 @@ from homeassistant.core import (
 )
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.debounce import Debouncer
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import (
     async_track_point_in_utc_time,
     async_track_state_change_event,
@@ -47,6 +51,8 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_conversion import TemperatureConverter
 
 from .const import (
+    ACTION_DONE,
+    ACTION_OVEN_SET,
     CONF_PROBE,
     COOK_STORAGE_KEY,
     COOK_STORAGE_VERSION,
@@ -54,12 +60,17 @@ from .const import (
     ENTITY_UPDATE_COOLDOWN,
     EVENT_STEP,
     REFRESH_INTERVAL,
+    HISTORY_MAX,
+    HISTORY_STEP,
     SAVE_DELAY_SECONDS,
+    SIGNAL_UPDATE,
     settings_from_options,
 )
 from .core.engine import CookError, Engine, Event, Output, SetOven, Snapshot, Status
 from .core.recipe import OvenMode, Recipe
 from .core.recipe_schema import RecipeError
+from .core.simulator import FoodModel
+from .dry_run import AUTO_CONFIRM_AFTER, START_CORE, TICK_SECONDS, DryRun, food_k
 from .notifications import Notifier, oven_text
 from .oven import OvenConfig, OvenController
 from .recipe_store import RecipeStore
@@ -129,6 +140,13 @@ class RibbeCoordinator:
         self.selected_estimate: str | None = None
         self.selected_start_time: datetime | None = None
 
+        # Core (and oven) readings of the current cook, for the panel's chart:
+        # [epoch seconds, core °C or None, oven °C or None], at most one a minute.
+        self.history: list[list[float | None]] = []
+        self.history_id = 0  # changes when the history starts over
+        self.dry_run: DryRun | None = None
+        self._dry_run_unsub: CALLBACK_TYPE | None = None
+
         self.status: Status = Status.IDLE
         self.urgent = False
         self.status_since: datetime = dt_util.utcnow()
@@ -162,6 +180,7 @@ class RibbeCoordinator:
             async_track_state_report_event(self.hass, self.probe_entity, self._on_probe_reported),
             async_track_time_interval(self.hass, self._on_refresh, REFRESH_INTERVAL),
             self.recipes.async_add_listener(self._on_recipes_changed),
+            self.hass.bus.async_listen("mobile_app_notification_action", self._on_notification_action),
         ]
         self._handle(now, outputs, important=True)
         # A command sent before the restart may not have been checked.
@@ -183,14 +202,17 @@ class RibbeCoordinator:
             self._wakeup_unsub()
             self._wakeup_unsub = None
         self._debouncer.async_shutdown()
+        self._stop_dry_run_timer()
         if self.oven is not None:
             self.oven.cancel()
         await self._store.async_save(self._stored_data())
 
     async def _async_restore(self) -> None:
         data = await self._store.async_load()
-        if not data:
-            return
+        if data:
+            self._apply_stored(data)
+
+    def _apply_stored(self, data: dict[str, Any]) -> None:
         try:
             if data.get("engine"):
                 self.engine = Engine.from_dict(data["engine"], self.settings)
@@ -210,8 +232,12 @@ class RibbeCoordinator:
         self.selected_estimate = selected.get("estimate")
         start = selected.get("start_time")
         self.selected_start_time = dt_util.parse_datetime(start) if start else None
+        self.history = [list(p) for p in data.get("history", [])]
+        self.history_id += 1
 
     def _stored_data(self) -> dict[str, Any]:
+        if self.dry_run is not None:
+            return self.dry_run.saved  # nothing of a dry run is saved
         return {
             "engine": self.engine.to_dict(),
             "oven_pending": _oven_out(self.oven_pending),
@@ -228,6 +254,7 @@ class RibbeCoordinator:
                     self.selected_start_time.isoformat() if self.selected_start_time else None
                 ),
             },
+            "history": self.history,
         }
 
     # ======================================================================
@@ -245,9 +272,15 @@ class RibbeCoordinator:
 
     @callback
     def _publish(self) -> None:
-        self.snapshot = self.engine.snapshot(dt_util.utcnow())
+        self.snapshot = self.engine.snapshot(self.now())
         for listener in list(self._listeners):
             listener()
+        async_dispatcher_send(self.hass, SIGNAL_UPDATE)
+
+    def now(self) -> datetime:
+        """The cook's clock: real time, or the dry run's faster one."""
+        real = dt_util.utcnow()
+        return self.dry_run.now(real) if self.dry_run is not None else real
 
     # ======================================================================
     # Inputs
@@ -264,20 +297,22 @@ class RibbeCoordinator:
 
     @callback
     def _probe_reading(self, state: State | None) -> None:
-        now = dt_util.utcnow()
+        if self.dry_run is not None:
+            return  # the dry run has its own probe
+        now = self.now()
         self._handle(now, self.engine.update_probe(now, probe_celsius(state)))
 
     @callback
     def _on_wakeup(self, _: datetime) -> None:
         self._wakeup_unsub = None
         self._wakeup_at = None
-        now = dt_util.utcnow()
+        now = self.now()
         self._handle(now, self.engine.tick(now))
 
     @callback
     def _on_refresh(self, _: datetime) -> None:
         if self.engine.is_active:
-            now = dt_util.utcnow()
+            now = self.now()
             self._handle(now, self.engine.tick(now))
 
     @callback
@@ -285,7 +320,7 @@ class RibbeCoordinator:
         if self.selected_recipe_id not in self.recipes.recipes:
             self.selected_recipe_id = self.recipes.default_id
             self.selected_estimate = None
-        self._handle(dt_util.utcnow(), [], important=True)
+        self._handle(self.now(), [], important=True)
 
     # ======================================================================
     # Outputs
@@ -297,7 +332,11 @@ class RibbeCoordinator:
         recipe = self.engine.recipe
         for output in outputs:
             if isinstance(output, SetOven):
-                if self.controls_oven:
+                if self.dry_run is not None:
+                    self.dry_run.oven.apply(output)
+                # In a dry run the oven is only driven when asked; otherwise the
+                # oven steps are instructions, as with a manual oven.
+                if self.controls_oven and (self.dry_run is None or self.dry_run.use_oven):
                     self._send_oven(output)
                 else:
                     self.oven_pending = output
@@ -322,7 +361,9 @@ class RibbeCoordinator:
             important = True
 
         important = important or bool(outputs)
-        self._store.async_delay_save(self._stored_data, 0 if important else SAVE_DELAY_SECONDS)
+        self._record(now)
+        if self.dry_run is None:
+            self._store.async_delay_save(self._stored_data, 0 if important else SAVE_DELAY_SECONDS)
         self._schedule_wakeup(now)
         if important:
             self._debouncer.async_cancel()
@@ -331,6 +372,29 @@ class RibbeCoordinator:
             self.hass.async_create_task(
                 self._debouncer.async_call(), f"{DOMAIN} entity update", eager_start=True
             )
+
+    @callback
+    def _record(self, now: datetime) -> None:
+        """Add a reading to the history, at most one per ``HISTORY_STEP``."""
+        if not self.engine.is_active:
+            return
+        at = now.timestamp()
+        if self.history and at - (self.history[-1][0] or 0) < HISTORY_STEP.total_seconds():
+            return
+        core = self.engine.tracker.latest(now)
+        oven = self.oven_temperature
+        self.history.append(
+            [at, round(core, 1) if core is not None else None, round(oven, 1) if oven is not None else None]
+        )
+        del self.history[:-HISTORY_MAX]
+
+    @property
+    def oven_temperature(self) -> float | None:
+        """The oven's own temperature sensor in °C, or the dry run's oven."""
+        if self.dry_run is not None:
+            return round(self.dry_run.oven.temp, 1)
+        entity = self.oven_config.temperature
+        return probe_celsius(self.hass.states.get(entity)) if entity else None
 
     def _event_data(self, event: Event, recipe: Recipe | None) -> dict[str, Any]:
         phase_name = (
@@ -354,11 +418,14 @@ class RibbeCoordinator:
     @callback
     def _fire(self, data: dict[str, Any]) -> None:
         recipe = self.engine.recipe
+        if self.dry_run is not None:
+            data = {**data, "dry_run": True}
         self.hass.bus.async_fire(EVENT_STEP, {"recipe": recipe.id if recipe else None, **data})
 
     @callback
     def _schedule_wakeup(self, now: datetime) -> None:
-        wakeup = self.engine.next_wakeup()
+        # A dry run ticks every second instead (one cook minute at 60×).
+        wakeup = self.engine.next_wakeup() if self.dry_run is None else None
         if wakeup is not None:
             wakeup = max(wakeup, now)
         if wakeup == self._wakeup_at:
@@ -411,7 +478,7 @@ class RibbeCoordinator:
                 {"type": "oven_failed", "temp": command.temp, "mode": command.mode.value,
                  "error": self.oven_failed, "text": oven_text(command)}
             )
-        self._handle(dt_util.utcnow(), [], important=True)
+        self._handle(self.now(), [], important=True)
 
     def set_oven_control(self, enabled: bool) -> None:
         """switch.ribbe_oven_control: hand the oven to the user, or take it back."""
@@ -428,7 +495,7 @@ class RibbeCoordinator:
             if command is not None and not self.oven_verified and self.oven_pending is None:
                 self.oven_pending = command
                 self.notifier.oven(command, self.engine.recipe)
-        self._handle(dt_util.utcnow(), [], important=True)
+        self._handle(self.now(), [], important=True)
 
     @property
     def alerts(self) -> list[str]:
@@ -443,7 +510,7 @@ class RibbeCoordinator:
     # ======================================================================
 
     def _command(self, run: Callable[[datetime], list[Output]]) -> None:
-        now = dt_util.utcnow()
+        now = self.now()
         try:
             outputs = run(now)
         except CookError as err:
@@ -472,19 +539,19 @@ class RibbeCoordinator:
         if recipe_id != self.selected_recipe_id:
             self.selected_recipe_id = recipe_id
             self.selected_estimate = None
-        self._handle(dt_util.utcnow(), [], important=True)
+        self._handle(self.now(), [], important=True)
 
     def select_estimate(self, estimate_id: str) -> None:
         self._require_idle()
         if not any(e.id == estimate_id for e in self.selected_recipe.estimates):
             raise ServiceValidationError(f"Unknown estimate: {estimate_id}")
         self.selected_estimate = estimate_id
-        self._handle(dt_util.utcnow(), [], important=True)
+        self._handle(self.now(), [], important=True)
 
     def set_start_time(self, start_time: datetime | None) -> None:
         self._require_idle()
         self.selected_start_time = start_time
-        self._handle(dt_util.utcnow(), [], important=True)
+        self._handle(self.now(), [], important=True)
 
     def start(
         self,
@@ -493,6 +560,8 @@ class RibbeCoordinator:
         estimate: str | None = None,
     ) -> None:
         self._require_idle()
+        if self.dry_run is not None:
+            raise ServiceValidationError("End the dry run first (reset)")
         recipe_id = recipe_id or self.selected_recipe_id
         try:
             recipe = self.recipes.get(recipe_id)
@@ -502,13 +571,17 @@ class RibbeCoordinator:
             estimate = self.selected_estimate
         if start_time is None:
             start_time = self.selected_start_time
+        self._start(recipe, start_time, estimate)
 
+    def _start(self, recipe: Recipe, start_time: datetime | None, estimate: str | None) -> None:
         def run(now: datetime) -> list[Output]:
             outputs = self.engine.start(now, recipe, start_time=start_time, estimate=estimate)
             # A new cook replaces whatever the last one asked of the oven.
             self.oven_pending = None
             self.oven_failed = None
             self.notifier.oven_done()
+            self.history = []
+            self.history_id += 1
             return outputs
 
         self._command(run)
@@ -535,7 +608,7 @@ class RibbeCoordinator:
         self.oven_pending = None
         self.oven_failed = None
         self.notifier.oven_done()
-        self._handle(dt_util.utcnow(), [], important=True)
+        self._handle(self.now(), [], important=True)
 
     def skip(self) -> None:
         self._command(self.engine.skip)
@@ -547,11 +620,146 @@ class RibbeCoordinator:
         self._command(self.engine.abort)
 
     def reset(self) -> None:
+        if self.dry_run is not None:
+            self.stop_dry_run()
+            return
         self._command(self.engine.reset)
         self.oven_pending = None
         self.oven_failed = None
         self.notifier.oven_done()
-        self._handle(dt_util.utcnow(), [], important=True)
+        self._handle(self.now(), [], important=True)
+
+    # ======================================================================
+    # Dry run (dry_run.py)
+    # ======================================================================
+
+    def start_dry_run(
+        self,
+        *,
+        recipe_id: str | None = None,
+        estimate: str | None = None,
+        speed: float,
+        start_in_minutes: float = 0,
+        auto_confirm: bool = False,
+        use_oven: bool = False,
+    ) -> None:
+        """Cook at ``speed`` times real time, with a simulated probe."""
+        self._require_idle()
+        if self.dry_run is not None:
+            raise ServiceValidationError("A dry run is already running")
+        if use_oven and self.oven is None:
+            raise ServiceValidationError("No oven is set up for control")
+        recipe_id = recipe_id or self.selected_recipe_id
+        try:
+            recipe = self.recipes.get(recipe_id)
+        except KeyError as err:
+            raise ServiceValidationError(f"Unknown recipe: {recipe_id}") from err
+        if estimate is None and recipe_id == self.selected_recipe_id:
+            estimate = self.selected_estimate
+        try:
+            k = food_k(recipe, estimate)
+        except KeyError as err:
+            raise ServiceValidationError(f"Unknown estimate: {estimate}") from err
+
+        real = dt_util.utcnow()
+        self.dry_run = DryRun(
+            real_start=real,
+            sim_start=real,
+            speed=speed,
+            auto_confirm=auto_confirm,
+            use_oven=use_oven,
+            food=FoodModel(k=k, core=START_CORE),
+            saved=self._stored_data(),
+        )
+        self.engine = Engine(self.settings)  # no real probe readings in the dry run
+        self.notifier.prefix = "Dry run: "
+        start_time = real + timedelta(minutes=start_in_minutes) if start_in_minutes > 0 else None
+        if start_time is None:
+            first = recipe.first_cook_phase.oven
+            if first is not None and first.heats:
+                self.dry_run.preheat(SetOven(first.temp, first.mode))
+        # The first reading, as a real probe would give before the start.
+        self.engine.update_probe(real, self.dry_run.step(real, False))
+        try:
+            self._start(recipe, start_time, estimate)
+        except ServiceValidationError:
+            self.stop_dry_run()
+            raise
+        self._dry_run_unsub = async_track_time_interval(
+            self.hass, self._on_dry_run_tick, timedelta(seconds=TICK_SECONDS)
+        )
+
+    @callback
+    def _on_dry_run_tick(self, _: datetime) -> None:
+        run = self.dry_run
+        if run is None:
+            return
+        now = self.now()
+        recipe = self.engine.recipe
+        phase = self.engine.state.phase
+        spec = recipe.phase(phase) if recipe is not None and recipe.has_phase(phase) else None
+        food_in = spec is not None and not spec.before_start
+        outputs = self.engine.update_probe(now, run.step(now, food_in))
+        st = self.engine.state
+        if run.auto_confirm and self.engine.is_active:
+            if self.oven_pending is not None:
+                self.oven_set()
+            elif st.action_pending and st.action_since and now - st.action_since >= AUTO_CONFIRM_AFTER:
+                outputs += self.engine.confirm(now)
+        self._handle(now, outputs)
+        if not self.engine.is_active:
+            self._stop_dry_run_timer()  # done or aborted: the result stays until reset
+
+    def _stop_dry_run_timer(self) -> None:
+        if self._dry_run_unsub is not None:
+            self._dry_run_unsub()
+            self._dry_run_unsub = None
+
+    def stop_dry_run(self) -> None:
+        """End the dry run and bring back the cook state from before it."""
+        run = self.dry_run
+        if run is None:
+            raise ServiceValidationError("No dry run is running")
+        self._stop_dry_run_timer()
+        if run.use_oven and self.oven is not None and self.engine.is_active:
+            self.oven.cancel()
+            self._send_oven(SetOven(None, OvenMode.OFF))
+        self.dry_run = None
+        self.notifier.prefix = ""
+        self.notifier.dismiss_all()
+        self.engine = Engine(self.settings)
+        self.oven_pending = None
+        self.oven_failed = None
+        self.oven_sent = None
+        self.oven_verified = False
+        self._apply_stored(run.saved)
+        now = self.now()
+        self._handle(now, self.engine.update_probe(now, probe_celsius(self.hass.states.get(self.probe_entity))), important=True)
+
+    # ======================================================================
+    # Notification actions (companion app)
+    # ======================================================================
+
+    @callback
+    def _on_notification_action(self, event: HAEvent) -> None:
+        """"Done" and "Oven set" on a phone notification.
+
+        The Done action names the phase it was sent for, so a late press never
+        confirms a later step.
+        """
+        action = str(event.data.get("action", ""))
+        try:
+            if action == ACTION_OVEN_SET:
+                if self.oven_pending is not None:
+                    self.oven_set()
+            elif action.startswith(ACTION_DONE + ":"):
+                phase = action.removeprefix(ACTION_DONE + ":")
+                if self.engine.state.phase == phase and self.engine.state.action_pending:
+                    self._command(self.engine.confirm)
+                else:
+                    _LOGGER.debug("Ignored a late notification action for %s", phase)
+        except ServiceValidationError as err:
+            _LOGGER.debug("Notification action %s ignored: %s", action, err)
 
     # ======================================================================
     # Values for entities

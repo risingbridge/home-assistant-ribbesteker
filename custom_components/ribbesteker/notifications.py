@@ -1,4 +1,9 @@
-"""Turns engine outputs into notifications. English texts for now (PLAN.md §8)."""
+"""Turns engine outputs into notifications. English texts for now (PLAN.md §8).
+
+Companion-app targets (``notify.mobile_app_*``) get action buttons: "Done" on a
+step and "Oven set" on an oven change. The coordinator handles the presses. When a
+step is done, its notification is cleared on the phone too.
+"""
 
 from __future__ import annotations
 
@@ -8,7 +13,7 @@ from typing import Any, Mapping
 from homeassistant.components import persistent_notification
 from homeassistant.core import HomeAssistant
 
-from .const import CONF_NOTIFY, CONF_PERSISTENT, DOMAIN
+from .const import ACTION_DONE, ACTION_OVEN_SET, CONF_NOTIFY, CONF_PERSISTENT, DOMAIN
 from .core.engine import Alert, Event, EventKind, SetOven
 from .core.recipe import OvenMode, Recipe, Settings
 
@@ -18,6 +23,10 @@ TAG_ACTION = f"{DOMAIN}_action"
 TAG_OVEN = f"{DOMAIN}_oven"
 TAG_CHECKPOINT = f"{DOMAIN}_checkpoint"
 TAG_DONE = f"{DOMAIN}_done"
+ALL_TAGS = (TAG_ACTION, TAG_OVEN, TAG_CHECKPOINT, TAG_DONE) + tuple(
+    f"{DOMAIN}_alert_{alert.value}" for alert in Alert
+)
+MOBILE_APP = "mobile_app_"
 
 MODE_TEXT = {
     OvenMode.CONVENTIONAL: "top and bottom heat",
@@ -91,15 +100,17 @@ class Notifier:
             s.removeprefix("notify.") for s in data.get(CONF_NOTIFY, []) if s
         ]
         self._persistent: bool = data.get(CONF_PERSISTENT, True)
+        self.prefix = ""  # "Dry run: " during a dry run
 
     def oven(self, command: SetOven, recipe: Recipe | None) -> None:
-        self.send(_title(recipe, "Oven"), oven_text(command), TAG_OVEN)
+        self.send(_title(recipe, "Oven"), oven_text(command), TAG_OVEN, OVEN_SET_BUTTON)
 
     def oven_failed(self, command: SetOven, error: str, recipe: Recipe | None) -> None:
         self.send(
             _title(recipe, "Oven"),
             f"The oven did not follow ({error}). Please do it by hand: {oven_text(command)}",
             TAG_OVEN,
+            OVEN_SET_BUTTON,
         )
 
     def oven_done(self) -> None:
@@ -110,9 +121,11 @@ class Notifier:
         data = event.data
         match event.kind:
             case EventKind.ACTION_REQUIRED:
-                self.send(_title(recipe, phase), event.action or phase, TAG_ACTION)
+                self.send(_title(recipe, phase), event.action or phase, TAG_ACTION, _done(event.phase))
             case EventKind.REMINDER:
-                self.send(_title(recipe, phase), f"Reminder: {event.action}", TAG_ACTION)
+                self.send(
+                    _title(recipe, phase), f"Reminder: {event.action}", TAG_ACTION, _done(event.phase)
+                )
             case EventKind.ACTION_CONFIRMED:
                 self.dismiss(TAG_ACTION)
             case EventKind.ALERT:
@@ -144,24 +157,47 @@ class Notifier:
                 self.dismiss(TAG_ACTION)
                 self.send(_title(recipe, "Aborted"), "The cook was aborted.", TAG_DONE)
 
-    def send(self, title: str, message: str, tag: str) -> None:
+    def send(
+        self, title: str, message: str, tag: str, actions: list[dict[str, str]] | None = None
+    ) -> None:
+        title = self.prefix + title
         if self._persistent:
             persistent_notification.async_create(self._hass, message, title, tag)
         for service in self._services:
+            data: dict[str, Any] = {"tag": tag}
+            if actions and service.startswith(MOBILE_APP):
+                data["actions"] = actions
             self._hass.async_create_task(
-                self._call(service, {"title": title, "message": message, "data": {"tag": tag}}),
+                self._call(service, {"title": title, "message": message, "data": data}),
                 f"{DOMAIN} notify {service}",
             )
 
     def dismiss(self, tag: str) -> None:
         if self._persistent:
             persistent_notification.async_dismiss(self._hass, tag)
+        for service in self._services:
+            if service.startswith(MOBILE_APP):
+                self._hass.async_create_task(
+                    self._call(service, {"message": "clear_notification", "data": {"tag": tag}}),
+                    f"{DOMAIN} clear {service}",
+                )
+
+    def dismiss_all(self) -> None:
+        for tag in ALL_TAGS:
+            self.dismiss(tag)
 
     async def _call(self, service: str, data: dict[str, Any]) -> None:
         try:
             await self._hass.services.async_call("notify", service, data, blocking=True)
         except Exception:  # a broken notify target must never stop the cook
             _LOGGER.exception("Could not send a notification with notify.%s", service)
+
+
+OVEN_SET_BUTTON = [{"action": ACTION_OVEN_SET, "title": "Oven set"}]
+
+
+def _done(phase: str) -> list[dict[str, str]]:
+    return [{"action": f"{ACTION_DONE}:{phase}", "title": "Done"}]
 
 
 def _title(recipe: Recipe | None, what: str) -> str:

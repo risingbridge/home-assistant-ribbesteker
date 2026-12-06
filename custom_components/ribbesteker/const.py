@@ -74,6 +74,17 @@ RECIPE_STORAGE_VERSION = 1
 # Bus event for automations: one per engine event and per oven command.
 EVENT_STEP = "ribbesteker_step"
 
+# Sent by the coordinator on every update, for the panel's live view.
+SIGNAL_UPDATE = f"{DOMAIN}_update"
+
+# Notification actions in the companion app. Done carries the phase: "RIBBESTEKER_DONE:slow".
+ACTION_DONE = "RIBBESTEKER_DONE"
+ACTION_OVEN_SET = "RIBBESTEKER_OVEN_SET"
+
+# The cook's core history for the panel chart: one reading a minute, 36 h at most.
+HISTORY_STEP = timedelta(minutes=1)
+HISTORY_MAX = 36 * 60
+
 # Entity updates are throttled so a probe that reports every second does not write
 # every second to the recorder. Phase and status changes go out at once.
 ENTITY_UPDATE_COOLDOWN = timedelta(seconds=10)

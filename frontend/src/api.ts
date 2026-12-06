@@ -2,6 +2,10 @@
 
 export interface Hass {
   callWS<T>(msg: Record<string, unknown>): Promise<T>;
+  callService(domain: string, service: string, data?: Record<string, unknown>): Promise<unknown>;
+  connection: {
+    subscribeMessage<T>(callback: (msg: T) => void, msg: Record<string, unknown>): Promise<() => Promise<void>>;
+  };
   language?: string;
   locale?: { language?: string };
 }
@@ -130,3 +134,98 @@ export function errorMessage(err: unknown): string {
   if (err && typeof err === "object" && "message" in err) return String((err as WsError).message);
   return String(err);
 }
+
+// ----- the cook (websocket ribbesteker/cook/*) --------------------------------------
+
+export interface CookOven {
+  temp: number | null;
+  mode: "conventional" | "fan" | "off";
+  text: string;
+}
+
+export interface TimelineEntry {
+  phase: string;
+  name: string;
+  start: string;
+  end: string | null;
+  status: "done" | "current" | "planned";
+  oven: { temp: number | null; mode: "conventional" | "fan" | "off" } | null;
+}
+
+/** [epoch seconds, core °C, oven °C] */
+export type HistoryPoint = [number, number | null, number | null];
+
+export interface RecipeChoice {
+  id: string;
+  name: string;
+  default_estimate: string | null;
+  estimates: { id: string; label: string }[];
+}
+
+export interface DryRunInfo {
+  speed: number;
+  auto_confirm: boolean;
+  oven: boolean;
+  oven_temperature: number;
+}
+
+export interface CookState {
+  configured: true;
+  name: string;
+  now: string;
+  speed: number;
+  dry_run: DryRunInfo | null;
+  active: boolean;
+  status: "idle" | "scheduled" | "preparing" | "cooking" | "attention" | "problem" | "resting" | "done" | "aborted";
+  urgent: boolean;
+  since: string | null;
+  recipe: { id: string; name: string } | null;
+  phase: string;
+  phase_name: string;
+  phase_started_at: string | null;
+  awaiting_confirm: boolean;
+  action: { text: string; urgent: boolean; needs_confirm: boolean } | null;
+  next_phase: string | null;
+  next_phase_name: string | null;
+  next_phase_at: string | null;
+  predicted_finish: string | null;
+  start_time: string | null;
+  estimate: string | null;
+  checkpoint_core: number | null;
+  core: number | null;
+  core_rate: number | null;
+  expected_core: number | null;
+  core_eta: string | null;
+  alerts: string[];
+  oven: {
+    target: CookOven | null;
+    pending: CookOven | null;
+    failed: string | null;
+    controllable: boolean;
+    control: boolean;
+    verified: boolean;
+    temperature: number | null;
+  };
+  timeline: TimelineEntry[];
+  expected_curve: [number, number][];
+  selection: {
+    recipe: string;
+    estimate: string | null;
+    start_time: string | null;
+    recipes: RecipeChoice[];
+  };
+  history: { reset: boolean; points: HistoryPoint[] };
+}
+
+export type CookMessage = CookState | { configured: false };
+
+export const cookApi = {
+  subscribe: (hass: Hass, callback: (msg: CookMessage) => void) =>
+    hass.connection.subscribeMessage<CookMessage>(callback, { type: "ribbesteker/cook/subscribe" }),
+  select: (hass: Hass, data: { recipe?: string; estimate?: string; start_time?: string | null }) =>
+    hass.callWS<null>({ type: "ribbesteker/cook/select", ...data }),
+  ovenControl: (hass: Hass, enabled: boolean) =>
+    hass.callWS<null>({ type: "ribbesteker/cook/oven_control", enabled }),
+  service: (hass: Hass, service: string, data: Record<string, unknown> = {}) =>
+    hass.callService("ribbesteker", service, data),
+};

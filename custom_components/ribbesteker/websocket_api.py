@@ -1,4 +1,5 @@
-"""Websocket API for recipes (PLAN.md §9.7). Every command is admin-only for now."""
+"""Websocket API for recipes and the cook (PLAN.md §9.7). Every command is admin-only
+for now."""
 
 from __future__ import annotations
 
@@ -9,13 +10,18 @@ import voluptuous as vol
 
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.util import dt as dt_util
 
 from .core.engine import CookError, Event, EventKind
 from .core.recipe import MAX_OVEN_TEMP, Recipe
 from .core.recipe_schema import RecipeError, parse_recipe, recipe_to_dict, validate_recipe
-from .core.simulator import RIB_K, SimUser, k_for_checkpoint, simulate
+from .const import SIGNAL_UPDATE
+from .cook_view import cook_state
+from .core.simulator import SimUser, simulate
 from .data import DATA_KEY
+from .dry_run import food_k
 from .recipe_store import RecipeStoreError
 
 ERR_INVALID_RECIPE = "invalid_recipe"
@@ -36,6 +42,9 @@ def async_register_websocket_commands(hass: HomeAssistant) -> None:
         ws_import,
         ws_export,
         ws_simulate,
+        ws_cook_subscribe,
+        ws_cook_select,
+        ws_cook_oven_control,
     ):
         websocket_api.async_register_command(hass, command)
 
@@ -239,17 +248,13 @@ def run_simulation(
     """
     try:
         estimate = recipe.estimate(estimate_id)
+        k = food_k(recipe, estimate_id, start_core)
     except KeyError as err:
         raise CookError(f"Unknown estimate: {estimate_id}") from err
-    food_k = (
-        k_for_checkpoint(estimate.assumed_checkpoint_core, start_core=start_core)
-        if estimate is not None and estimate.assumed_checkpoint_core > start_core
-        else RIB_K["normal"]
-    )
     result = simulate(
         begin,
         recipe=recipe,
-        food_k=food_k,
+        food_k=k,
         start_core=start_core,
         estimate=estimate.id if estimate else None,
         # A preview of the recipe: the probe stays put. The default user moves it in
@@ -289,3 +294,102 @@ def run_simulation(
         "alerts": sorted({e.alert.value for e in events if e.kind == EventKind.ALERT and e.alert}),
         "durations": {k: v.total_seconds() / 60 for k, v in result.engine.state.durations.items()},
     }
+
+
+# ----- the cook (the panel's Cook tab) -------------------------------------------------
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required("type"): "ribbesteker/cook/subscribe"})
+@callback
+def ws_cook_subscribe(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """The cook state now and on every change.
+
+    Each message is the whole state, except the history: the first message (and the
+    first after the history starts over) has ``history.reset`` and every point; later
+    ones only the new points.
+    """
+    sent: dict[str, Any] = {"id": None, "last": None}
+
+    @callback
+    def push() -> None:
+        coordinator = hass.data[DATA_KEY].coordinator
+        if coordinator is None:
+            connection.send_message(websocket_api.event_message(msg["id"], {"configured": False}))
+            sent["id"] = None
+            return
+        reset = sent["id"] != (id(coordinator), coordinator.history_id)
+        points = coordinator.history
+        if not reset and sent["last"] is not None:
+            points = [p for p in points if p[0] > sent["last"]]
+        state = cook_state(coordinator)
+        state["history"] = {"reset": reset, "points": points}
+        sent["id"] = (id(coordinator), coordinator.history_id)
+        if coordinator.history:
+            sent["last"] = coordinator.history[-1][0]
+        elif reset:
+            sent["last"] = None
+        connection.send_message(websocket_api.event_message(msg["id"], state))
+
+    connection.subscriptions[msg["id"]] = async_dispatcher_connect(hass, SIGNAL_UPDATE, push)
+    connection.send_result(msg["id"])
+    push()
+
+
+def _coordinator_or_error(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg_id: int):
+    coordinator = hass.data[DATA_KEY].coordinator
+    if coordinator is None:
+        connection.send_error(msg_id, ERR_NOT_ALLOWED, "Ribbesteker is not set up")
+    return coordinator
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "ribbesteker/cook/select",
+        vol.Optional("recipe"): str,
+        vol.Optional("estimate"): str,
+        vol.Optional("start_time"): vol.Any(None, str),
+    }
+)
+@callback
+def ws_cook_select(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Choose the recipe, estimate and start time of the next cook (as the entities do)."""
+    coordinator = _coordinator_or_error(hass, connection, msg["id"])
+    if coordinator is None:
+        return
+    try:
+        if "recipe" in msg:
+            coordinator.select_recipe(msg["recipe"])
+        if "estimate" in msg:
+            coordinator.select_estimate(msg["estimate"])
+        if "start_time" in msg:
+            start = msg["start_time"]
+            parsed = dt_util.parse_datetime(start) if start else None
+            if start and parsed is None:
+                raise ServiceValidationError(f"Not a time: {start}")
+            if parsed is not None and parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=dt_util.get_default_time_zone())
+            coordinator.set_start_time(dt_util.as_utc(parsed) if parsed else None)
+    except ServiceValidationError as err:
+        connection.send_error(msg["id"], ERR_NOT_ALLOWED, str(err))
+        return
+    connection.send_result(msg["id"])
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {vol.Required("type"): "ribbesteker/cook/oven_control", vol.Required("enabled"): bool}
+)
+@callback
+def ws_cook_oven_control(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """The same as switch.ribbe_oven_control."""
+    coordinator = _coordinator_or_error(hass, connection, msg["id"])
+    if coordinator is None:
+        return
+    try:
+        coordinator.set_oven_control(msg["enabled"])
+    except ServiceValidationError as err:
+        connection.send_error(msg["id"], ERR_NOT_ALLOWED, str(err))
+        return
+    connection.send_result(msg["id"])

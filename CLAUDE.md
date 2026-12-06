@@ -33,6 +33,8 @@ milestones, including which one is done. Keep it up to date when a decision chan
   glue goes outside `core/`.
 - **The engine never reads the clock.** Every call takes `now` and returns outputs
   (`SetOven` and `Event`). This keeps a whole cook testable in milliseconds.
+- **In the HA layer, read the time through `coordinator.now()`**, never `dt_util.utcnow()`
+  directly: during a dry run (`dry_run.py`) the cook's clock runs faster than real time.
 - **Never set the oven above 210 °C (`MAX_OVEN_TEMP`), and never set grill.** `OvenMode`
   has no grill value on purpose: the user turns the grill on. Tests check both.
 - **No brand-specific oven code.** The oven is driven only through entities, or a script,
