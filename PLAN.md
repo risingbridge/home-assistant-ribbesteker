@@ -11,6 +11,9 @@ Source: https://www.nrk.no/mat/langtidsstekt-ribbe-1.13282509
 
 ## 1. The recipe as a state machine
 
+This section describes the NRK ribbe, which becomes the built-in recipe. §9 turns
+recipes into data that can be loaded, edited, imported and exported.
+
 Reference rib: ~3 kg, 5–7 cm thick, with bone. Serve time in the recipe: 17:00.
 
 | # | Phase | Clock (ref.) | Oven | Duration | Core target at end | You do |
@@ -38,8 +41,8 @@ long Stage 2 runs:
 | ~50 °C | thick (8–9 cm) | ~5–6 h | ~8 h |
 
 Implementation: piecewise-linear interpolation between these points, clamped to
-2.5–6.5 h, with the breakpoints as config options so they can be tuned after the
-first Christmas.
+2.5–6.5 h. The breakpoints are part of the recipe (§9), so a copy of the recipe can be
+tuned after the first Christmas.
 
 ### Timing is counted forward from a start time
 The timeline is counted **forward from the start time**, which is when the rib goes into
@@ -92,12 +95,19 @@ custom_components/ribbesteker/
     engine.py            # state machine, timing, checkpoint adjustment, alerts, timeline, persistence
     predictor.py         # probe tracking: staleness, probe moved, rate (°C/h), ETA
     simulator.py         # oven + rib thermal model and a runner (tests, CLI, later the dry run)
+    recipe_schema.py     # (§9) parse + validate recipe JSON, migrations between schema versions
+  recipes/               # (§9) built-in recipes, read-only: nrk_langtidsstekt_ribbe.json
+  recipe_store.py        # (§9) the user's recipes in HA storage
+  websocket_api.py       # (§9) list/get/save/delete/validate/import/export/simulate
+  panel.py               # (§9) registers the sidebar panel and serves its JS
+  frontend/dist/ribbesteker-panel.js   # (§9) built panel, committed so install needs no build
   coordinator.py         # HA glue: listen to the probe, timers, persistence, events
   oven.py                # OvenController: drives the oven through the entities the user picked
   sensor.py  binary_sensor.py  button.py  select.py  switch.py  datetime.py
   services.yaml
   strings.json
   translations/en.json, nb.json
+frontend/                # (§9) panel source: Lit + TypeScript, built with Vite
 scripts/simulate.py      # CLI: simulate a cook and print the timeline
 tests/
   test_recipe.py  test_predictor.py  test_engine.py  test_simulation.py   # M1, no HA
@@ -155,15 +165,19 @@ step as manual.
 3. Oven entities (the role table in §2) and mode mapping.
 4. Notify target(s).
 
-**Options:** thickness breakpoints, guard temperatures, `wait_for_confirm`, max time for
-the grill stage, turn the oven off on abort, the probe's stale limit, read-back delay,
-command order and delay.
+**Options:** only settings about *this installation*: `wait_for_confirm`, turn the oven
+off on abort, the probe's stale limit and plausibility limits, the max oven temperature
+(can only be lowered from 210 °C), read-back delay, command order and delay. Everything
+about *the food* (checkpoint table, guard temperatures, grill max time, reminder
+intervals) moves into the recipe (§9).
 
 | Entity | Type | Purpose |
 |---|---|---|
+| `select.ribbe_recipe` | select | Which recipe to cook. Locked while a cook runs (§9) |
 | `datetime.ribbe_start_time` | datetime | Optional scheduled start (the rib goes in). Sets the reminders |
-| `select.ribbe_thickness` | select | Thin/normal/thick, a guess before the checkpoint (gives the first predicted finish) |
+| `select.ribbe_estimate` | select | The recipe's size guess before the checkpoint, e.g. thin/normal/thick for the ribbe (gives the first predicted finish). Options come from the recipe |
 | `switch.ribbe_oven_control` | switch | Auto control of the oven on/off (manual override at any time) |
+| `sensor.ribbe_status` | enum | **The one to build automations on**: idle, scheduled, preparing, cooking, attention, problem, resting, done, aborted. See "The status sensor" below |
 | `sensor.ribbe_phase` | enum | Current phase (P0–P10), with attributes for the full timeline |
 | `sensor.ribbe_target_oven_temp` | temp | What the oven should be set to now |
 | `sensor.ribbe_expected_core_temp` | temp | Where the core "should" be now, by the recipe curve |
@@ -175,17 +189,88 @@ command order and delay.
 | `binary_sensor.ribbe_off_track` | problem | Core temp, probe or oven out of line |
 | `button.ribbe_start` / `confirm_step` / `skip_phase` / `abort` | button | Control |
 
-**Services:** `ribbesteker.start` (optional start_time, thickness), `confirm_step`,
-`set_phase` (jump, for recovery), `extend_phase` (minutes), `abort`.
+**Services:** `ribbesteker.start` (optional recipe, start_time, estimate), `confirm_step`,
+`set_phase` (jump, for recovery), `extend_phase` (minutes), `abort`, `reset` (from
+`done` or `aborted` back to `idle`).
 
 **Events:** `ribbesteker_step` (phase_entered, action_required, checkpoint_result,
 warning, finished) so users can build their own automations (TTS on a speaker,
 lights that blink when it's time to flip).
 
-### UI: settings in the Configure dialog, cooking in a "Ribbe" dashboard in the sidebar
-- **Settings** live only in the integration's own setup and Configure dialogs. Home
-  Assistant gives entity pickers, dropdowns, checking and saving of the values, and a
-  reload when they change, without any frontend code.
+### The status sensor
+`sensor.ribbe_status` sums up the whole cook in one state, so an automation needs only
+one trigger. The state values are fixed English ids, which is what automations match on.
+The UI shows them translated (an enum sensor with `translation_key`).
+
+| State | When | Example light |
+|---|---|---|
+| `idle` | No cook | off |
+| `scheduled` | A start time is set, nothing to do yet | off |
+| `preparing` | Before the food is in (tempering, preheating), no action waiting | dim white |
+| `cooking` | Food in the oven, nothing to do | steady orange |
+| `attention` | The user has something to do: an action is waiting (flip, vegetables, grill…) | blinking yellow |
+| `problem` | An active alert: probe stale or implausible, core behind, oven not following | blinking red |
+| `resting` | The rest phase, after the food is out | steady green |
+| `done` | Finished. Stays until the next start or `ribbesteker.reset` (optionally back to `idle` after a set time) | green, then off |
+| `aborted` | Aborted | off |
+
+**When several apply, the most important wins:** `problem` > `attention` > the phase's own
+state. So a probe dropout while an action is waiting shows `problem`.
+
+The status is computed in `core/` as part of `Snapshot`, not in the HA layer, so the
+priority rules are covered by the core tests.
+
+**Attributes**, for richer automations and notification texts:
+- `urgent` (true or false): the action is time-critical. It comes from the recipe action's
+  `urgent` flag, e.g. the grill step, where the crackling can burn in minutes. Use it to
+  blink faster or play a sound.
+- `action`: the action text, e.g. "Turn on the grill and watch the crackling".
+- `alerts`: the list of active alert ids.
+- `phase`, `phase_name`, `recipe`
+- `since`: when the state last changed.
+- `next_step_at`, `predicted_finish`
+
+Informational actions such as "Take the rib out of the fridge" also give `attention`. The
+Done button (`confirm_step`) clears them, so the light goes back to normal.
+
+Example automation:
+
+```yaml
+triggers:
+  - trigger: state
+    entity_id: sensor.ribbe_status
+actions:
+  - choose:
+      - conditions: "{{ trigger.to_state.state == 'problem' }}"
+        sequence:
+          - action: light.turn_on
+            target: {entity_id: light.kitchen}
+            data: {color_name: red, flash: long}
+      - conditions: "{{ trigger.to_state.state == 'attention' }}"
+        sequence:
+          - action: light.turn_on
+            target: {entity_id: light.kitchen}
+            data:
+              color_name: yellow
+              flash: "{{ 'long' if trigger.to_state.attributes.urgent else 'short' }}"
+      - conditions: "{{ trigger.to_state.state in ['resting', 'done'] }}"
+        sequence:
+          - action: light.turn_on
+            target: {entity_id: light.kitchen}
+            data: {color_name: green}
+```
+
+`binary_sensor.ribbe_action_required` and `binary_sensor.ribbe_off_track` stay, for
+simple on/off cases. They are the same information as `attention` and `problem`.
+
+### UI: settings in the Configure dialog, recipes in a sidebar panel, cooking in a dashboard
+- **Installation settings** (oven entities, probe, notify, limits) live only in the
+  integration's own setup and Configure dialogs. Home Assistant gives entity pickers,
+  dropdowns, checking and saving of the values, and a reload when they change, without any
+  frontend code.
+- **Recipes** are edited in a custom sidebar panel (§9). The Configure dialog cannot
+  handle a variable-length list of phases, or file upload and download, so this is where a
+  panel earns its cost.
 - **The cook view** is an ordinary dashboard with its own sidebar entry (icon
   `mdi:pig-variant`). The file is `dashboards/ribbe.yaml` in the repo, and you add it once
   as a dashboard with "Show in sidebar". It contains:
@@ -196,11 +281,8 @@ lights that blink when it's time to flip).
   - conditional cards: "Action required" in a red card, and probe or oven warnings
   - a link to the integration's Configure dialog
 - It works the same in the companion app on your phone.
-- **No custom panel for now.** A web component with a build pipeline and its own
-  websocket API would cost more than the cooking logic, and it would break with changes
-  to HA's frontend. A custom panel only comes in if the dashboard is too limited, and then
-  as a cook view (timeline, wizard on the day) on top of the same entities, never for
-  settings.
+- **The dashboard stays the cook view at first.** The panel gets a Cook tab later (§9),
+  and the dashboard remains as the fallback that needs no custom frontend.
 
 **Notifications:** built in through the chosen `notify` target, with actionable
 notifications in the companion app ("Done ✔" → `confirm_step`).
@@ -218,12 +300,14 @@ A cook that runs for 7 hours with an oven at 210 °C and a grill needs to handle
   the oven**. Set the oven's own probe target high (e.g. 99 °C), or turn the function off.
   The integration warns at start if it can read the oven's probe target and it is below
   97 °C. Some ovens also lock programs or temperatures while the probe is plugged in. This
-  needs testing on your oven (see M2).
+  needs testing on your oven (see M3).
 - **Update rate:** cloud-based oven integrations can update the probe value only every
   30 s to several minutes. ESPHome is close to real time. The stale limit and the rate
   filter are configurable, and the engine never needs faster data than ~1 reading/min.
-- **Probe drops out (unavailable / stale > limit, default 5 min):** hold the current oven setpoint, never
-  move up a stage on core-temp alone, warn. Time-based transitions run as normal.
+- **Probe drops out (unavailable / stale > limit, default 5 min):** hold the current oven
+  setpoint and warn. Time-based transitions run as normal. A phase that ends on the core
+  (§9.1) only ends on fresh, plausible readings, so it waits for the probe or for its
+  `max_minutes`.
 - **Probe moved:** a sudden fall of > 8 °C (expected at P4 when you flip the rib) means
   "probe moved". Reset the rate filter, and do not treat it as a real temperature fall.
 - **Plausibility:** core > oven temp + margin, or core > 105 °C → warn (the probe is
@@ -273,25 +357,39 @@ for a real Christmas.
    - Dev environment: uv with Python 3.14, and `pytest-homeassistant-custom-component`
      installed (currently Home Assistant 2026.10.4). pytest runs in asyncio "auto" mode, as
      Home Assistant's own tests do.
-2. **M2 – HA integration, manual oven:** config flow, entities, notifications,
-   persistence, restart test. **Also a test cook on the Electrolux without control:** check
-   the probe update rate, whether the oven stops on its own probe target, and whether
-   programs or temperatures can be changed with the probe in. A first version of
-   `dashboards/ribbe.yaml` as a sidebar dashboard. *Done when:* a cook can be followed
-   with only a probe, the dashboard and a phone.
-3. **M3 – Oven control:** `oven.py` with the entity roles, mode mapping, command order,
+2. **M2 – Recipes as data (no HA):** the recipe format, validator and migrations in
+   `core/recipe_schema.py`; the NRK ribbe as `recipes/nrk_langtidsstekt_ribbe.json`; the
+   engine driven by the recipe's phase rules instead of hard-coded phases (§9). *Done
+   when:* the golden test passes. That test records the M1 simulation results before the
+   refactor, and the built-in recipe must reproduce them through the generic engine.
+   Validator tests cover good and bad recipes.
+   This comes before the HA glue, because the entities, options and stored cook state
+   all depend on the recipe format.
+3. **M3 – HA integration, manual oven:** config flow, entities (with `select.ribbe_recipe`,
+   `select.ribbe_estimate` and `sensor.ribbe_status`), notifications, persistence, restart test. The recipe store
+   and the websocket API (§9), tested without a panel. **Also a test cook on the Electrolux
+   without control:** check the probe update rate, whether the oven stops on its own probe
+   target, and whether programs or temperatures can be changed with the probe in. A first
+   version of `dashboards/ribbe.yaml` as a sidebar dashboard. *Done when:* a cook can be
+   followed with only a probe, the dashboard and a phone, and recipes can be saved,
+   imported and exported through the websocket API.
+4. **M4 – Oven control:** `oven.py` with the entity roles, mode mapping, command order,
    script escape hatch, read-back and fallback. Tested against the Electrolux and against
    an ESPHome or `input_*` "fake oven". *Done when:* the oven follows P2–P7 on its own.
    A full test run with a cheap piece of pork belly (or just water and the probe) well
    before Christmas Eve.
-4. **M4 – Comfort:** polish the Ribbe dashboard (expected curve as its own sensor so
-   it can be drawn next to the real one, conditional cards per phase), actionable
-   notifications in the companion app, simulation mode from the UI (dry run at 60× speed
-   against the fake oven).
-5. **Later (if it works well):** HACS packaging (`hacs.json`, release workflow, CI),
-   English translation in addition to Norwegian, P0 salting reminders, more recipes
-   (e.g. pinnekjøtt) since `recipe.py` is data. A custom sidebar panel (a cook view with
-   a timeline), only if the dashboard is too limited.
+5. **M5 – Recipe panel:** the sidebar panel with the Recipes tab: list, duplicate,
+   delete, import and export JSON files, the phase editor with live validation, and the
+   preview (simulated timeline and core curve per estimate). *Done when:* a copy of the
+   NRK ribbe can be edited, exported, imported again and cooked in simulation, all from
+   the panel.
+6. **M6 – Comfort:** the Cook tab in the panel (live timeline, core against the expected
+   curve, the step buttons), polish of the fallback dashboard, actionable notifications in
+   the companion app, a dry run at 60× speed against the fake oven. A blueprint, "Status
+   light for Ribbesteker": pick a light and colours per state, without writing YAML.
+7. **Later (if it works well):** HACS packaging (`hacs.json`, release workflow, CI),
+   English translation in addition to Norwegian, P0 salting reminders, more built-in
+   recipes, import and export services for automations and backups.
 
 ---
 
@@ -303,11 +401,234 @@ for a real Christmas.
 | Timing | Counted forward from the start time (the rib goes in), with an optional scheduled start |
 | Automation at the top end | The integration may take the oven to 210 °C. Grill is always manual |
 | Distribution | Personal use first. HACS later if it works well |
-| UI | Settings in the integration's Configure dialog. The cook view is a "Ribbe" dashboard in the sidebar. No custom panel for now |
+| UI | Installation settings in the integration's Configure dialog. Recipes in a custom sidebar panel (§9), admin-only to begin with. The cook view is a dashboard first, and a Cook tab in the panel later |
+| Recipes | Data, not code: JSON with a versioned schema, built-in ones read-only, the user's own in HA storage, import and export as JSON files (§9). Texts in one language per recipe |
+| Automations | `sensor.ribbe_status` with fixed state ids (idle, scheduled, preparing, cooking, attention, problem, resting, done, aborted) and an `urgent` attribute. `problem` beats `attention`, which beats the phase's own state |
+| Phase endings | By time (with core guards and checkpoints), by the user's confirm (with a deadline when the oven is on), or by the core reaching a target (with a required max time) |
 
-## 8. Still open (can be settled during M2)
+## 8. Still open (can be settled during M3)
 - What does the Electrolux HACS integration actually expose? Entity types for the
   setpoint, program, start/stop, probe, and "remote control enabled".
 - Does the Electrolux switch off when it reaches its own probe target, and can that be
   turned off?
 - Language in the UI and notifications: Norwegian only to begin with?
+
+---
+
+## 9. Recipes: load, edit, import and export
+
+Goal: more than one recipe. Choose one before a cook, copy and edit recipes in a sidebar
+panel, and import and export them as JSON files. The NRK ribbe becomes the built-in recipe.
+
+### 9.1 What has to change in the engine
+Today the ribbe's special rules are code, tied to `PhaseId`. They become **rules a phase
+can declare in data**. The engine runs any recipe built from these rules:
+
+| Today (hard-coded) | Phase rule in the recipe |
+|---|---|
+| PLANNED / TEMPERING / PREHEAT, timed from the start time | `before_start: {lead_minutes}`. The last of these phases has `starts_cook: true`: confirming it means "the food is in", and the clock starts |
+| RENDER: the hour-one core sets the 90 °C stage | `checkpoint: {sets_duration_of, table, round_minutes, min_minutes, max_minutes}` |
+| SLOW: extend while the core is behind | `exit_guard: {min_core, extend_minutes, max_extension_minutes}` |
+| STAGE4: warn before 210 °C with a low core | `exit_warning: {core_below}` |
+| GRILL: waits for a confirm, oven off at a deadline | `end: "confirm"` + `deadline_minutes` + `on_deadline: "oven_off"` |
+| Leave the oven as it is (GRILL) | `oven: "keep"` |
+| Thin/normal/thick guess | Recipe-level `estimates: [{id, label, assumed_checkpoint_core}]` |
+| Expected core curve | `expected_core_at_end` per phase |
+| Action ids translated in HA | `action: {text, needs_confirm, reminder_minutes, urgent}`, the text in the recipe itself. `urgent` feeds the status sensor (§3) |
+
+One rule is new, for roasts that are done at a core temperature (roast beef at 58 °C,
+pulled pork at 95 °C):
+
+| New | Phase rule in the recipe |
+|---|---|
+| End a phase when the core reaches a target | `end: {"core_at_least": 58, "max_minutes": 180}`, with an optional `min_minutes` |
+
+How a core-ended phase works:
+- **It ends when the core has been at or above the target for 1 min** (two readings in
+  a row), so a single noisy reading does not end it. Readings while the probe is stale,
+  implausible or just moved do not count.
+- **`max_minutes` is required**, so the phase cannot run forever. If the core has not
+  reached the target by then, the engine raises a "core target not reached" alert and moves
+  on to the next phase. Moving on is the predictable choice, and the user can extend the
+  phase from the alert.
+- **`min_minutes`** (optional) keeps the phase going at least that long, even if the core
+  is there earlier.
+- **Planning:** before there is data, the timeline uses `nominal_minutes`. Once the core
+  is rising, it uses the predictor's ETA (the first-order model from §5), clamped between
+  `min_minutes` and `max_minutes`. The predicted finish then moves with the real cook.
+- If the probe drops out, the phase cannot end on the core. It runs until it comes back,
+  or until `max_minutes`.
+
+`PhaseId` turns into free-text ids from the recipe. The engine keeps every rule that keeps
+you safe, whatever the recipe says (see 9.3).
+
+### 9.2 The recipe format
+JSON with a `schema_version`, so old exports can be migrated when the format changes. A
+shortened example:
+
+```json
+{
+  "format": "ribbesteker-recipe",
+  "schema_version": 1,
+  "id": "nrk_langtidsstekt_ribbe",
+  "name": "Langtidsstekt ribbe (NRK)",
+  "source_url": "https://www.nrk.no/mat/langtidsstekt-ribbe-1.13282509",
+  "description": "About 3 kg, 5–7 cm thick, with bone.",
+  "estimates": [
+    {"id": "thin",   "label": "Thin (2–4 cm)",   "assumed_checkpoint_core": 80},
+    {"id": "normal", "label": "Normal (5–7 cm)", "assumed_checkpoint_core": 70},
+    {"id": "thick",  "label": "Thick (8–9 cm)",  "assumed_checkpoint_core": 50}
+  ],
+  "phases": [
+    {"id": "tempering", "name": "Temper", "before_start": {"lead_minutes": 60},
+     "action": {"text": "Take the rib out of the fridge", "needs_confirm": false}},
+    {"id": "preheat", "name": "Preheat and scald", "before_start": {"lead_minutes": 15},
+     "starts_cook": true, "oven": {"temp": 170, "mode": "conventional"},
+     "action": {"text": "Scald the skin, rib in, probe in", "needs_confirm": true}},
+    {"id": "render", "name": "Stage 1", "oven": {"temp": 170, "mode": "conventional"},
+     "duration_minutes": 60, "expected_core_at_end": 70,
+     "checkpoint": {"sets_duration_of": "slow", "round_minutes": 5,
+                    "min_minutes": 150, "max_minutes": 390,
+                    "table": [[50, 330], [70, 240], [80, 180]]}},
+    {"id": "slow", "name": "Stage 2", "oven": {"temp": 90, "mode": "fan"},
+     "duration_minutes": 240, "expected_core_at_end": 85,
+     "exit_guard": {"min_core": 83, "extend_minutes": 15, "max_extension_minutes": 90},
+     "action": {"text": "Skin side up, on a bridge, probe back in",
+                "needs_confirm": true, "reminder_minutes": 5}},
+    {"id": "grill", "name": "Grill", "oven": "keep", "end": "confirm",
+     "nominal_minutes": 5, "deadline_minutes": 15, "on_deadline": "oven_off",
+     "action": {"text": "Turn on the grill and watch the crackling",
+                "needs_confirm": true, "reminder_minutes": 2, "urgent": true}},
+    {"id": "rest", "name": "Rest", "oven": "off", "duration_minutes": 10,
+     "action": {"text": "Take the rib out", "needs_confirm": true}}
+  ]
+}
+```
+
+A core-ended phase, for example in a roast beef recipe:
+
+```json
+{"id": "roast", "name": "Roast", "oven": {"temp": 120, "mode": "fan"},
+ "end": {"core_at_least": 56, "min_minutes": 30, "max_minutes": 180},
+ "nominal_minutes": 90, "expected_core_at_end": 56}
+```
+
+Recipe texts are **in one language**, as plain strings. An optional `"language": "nb"`
+field says which, for information only.
+
+The recipe holds **no entity ids**. It describes the food, not your kitchen, so a file
+can be shared and imported in another Home Assistant as it is.
+
+The built-in recipe holds the numbers and short action texts in our own words, plus a link
+to NRK. It does not copy the article's text.
+
+### 9.3 Validation and safety (in `core/recipe_schema.py`)
+The same validator runs at import, at save, in the editor (live), and when a cook starts.
+A recipe is rejected if:
+- any oven temperature is above the installation's max (210 °C, or lower if set in the
+  options). A recipe can never raise the cap. The engine still clamps as a last line of
+  defence.
+- any oven mode is something other than `conventional`, `fan`, `off` or `keep`. There is
+  no grill mode in the format; a grill step is an action for the user.
+- **an `end: "confirm"` phase with the oven on has no `deadline_minutes` and
+  `on_deadline: "oven_off"`.** This rule also covers today's PREHEAT, which waits for a
+  confirm with the oven at 170 °C and no deadline, so the built-in recipe gets a deadline
+  there too (e.g. oven off 60 min after the start time).
+- the last phase does not turn the oven off.
+- a core-ended phase has no `max_minutes` or no `nominal_minutes`, has
+  `min_minutes > max_minutes`, or has a core target at or above its own oven temperature
+  (it could never be reached). A `checkpoint` cannot set the duration of a core-ended phase.
+- ids are not unique, a `checkpoint` points at a phase that does not exist or comes
+  before it, a table is not sorted or has fewer than two points, or durations are zero,
+  negative or add up to more than 24 h.
+- the file is not a `ribbesteker-recipe`, or its `schema_version` is newer than the
+  integration knows.
+
+Errors carry a JSON path (`phases[3].oven.temp`), so the editor can point at the field.
+
+### 9.4 Storage and recipe life cycle
+- **Built-in recipes** are files in `custom_components/ribbesteker/recipes/`. They are
+  read-only and are updated with the integration. "Duplicate" makes an editable copy.
+- **Your recipes** live in HA storage (`.storage/ribbesteker_recipes`, through `Store`
+  with its own version and migration). They are included in HA backups.
+- **Import:** upload a JSON file in the panel. It is validated and migrated. If the id
+  already exists you choose: replace, or keep both (the new one gets a new id).
+- **Export:** download one recipe as `<id>.json`. Built-in recipes can be exported too, as
+  a starting point.
+- **A running cook uses a copy.** At start, the chosen recipe is copied into the cook
+  state. Editing or deleting the recipe during a cook does not change the cook, and a
+  restart of HA resumes with the copy. The panel shows "in use" on the recipe.
+- Delete: only your own recipes. Deleting a recipe that is in use leaves the running cook alone.
+
+### 9.5 Settings that move
+Settings about the food move from the options flow into the recipe: the checkpoint table
+and its clamps, guard temperatures, extension steps, grill max time and reminder
+intervals. Settings about your kitchen stay in the options flow: the oven and probe
+entities, notify targets, probe limits, `wait_for_confirm`, turn off on abort, the max oven
+temperature, read-back and command timing.
+
+### 9.6 The sidebar panel
+- **Registration:** `panel.py` serves the built JS with `hass.http.async_register_static_paths`
+  and adds a "Ribbe" sidebar entry (`mdi:pig-variant`) with
+  `frontend.async_register_built_in_panel(..., "custom", ..., require_admin=True)`.
+  **The panel is admin-only to begin with**, and so is every websocket command. Opening it
+  to everyone later (for example the Cook tab for the family) means: drop `require_admin`
+  on the panel, open the read and cook commands to all users, and keep every write
+  admin-only. The API is built so that change is small.
+- **Tech:** Lit + TypeScript, built with Vite into one file
+  (`custom_components/ribbesteker/frontend/dist/ribbesteker-panel.js`) that is committed,
+  so installing needs no build step. Use our own small components styled with HA's theme
+  CSS variables, rather than HA's internal `ha-*` elements. Those are not a stable API and
+  break between HA versions, which was the main worry about a custom panel.
+- **Recipes tab:** a list of built-in and own recipes, with duplicate, export, import and
+  delete.
+- **Editor:**
+  - name, description, source link, estimates
+  - the phases as a list you can add to, remove from and reorder, with a form per phase
+    (oven, duration or end rule, action, guards)
+  - a JSON view for power users, kept in sync with the form
+  - live validation with errors next to the field
+  - save, which is refused while the recipe is invalid
+- **Preview:** for each estimate, a simulated timeline (phase start times and the finish
+  time) and the simulated core curve. It runs the core simulator through the websocket
+  API, so it is cheap and catches odd recipes before cooking day.
+- **Cook tab (M6):** the live timeline, core against the expected curve, and the
+  step buttons. Until then the dashboard is the cook view.
+
+### 9.7 Websocket API (`websocket_api.py`)
+All commands are admin-only for now. The last column says which ones can open up to all
+users later.
+
+| Command | Does | Later |
+|---|---|---|
+| `ribbesteker/recipes/list` | id, name, built-in or own, in use | all users |
+| `ribbesteker/recipes/get` | the full recipe | all users |
+| `ribbesteker/recipes/validate` | errors with JSON paths, without saving | all users |
+| `ribbesteker/recipes/save` | validate and save (create or update) | admin |
+| `ribbesteker/recipes/delete` | own recipes only | admin |
+| `ribbesteker/recipes/import` | JSON payload, plus `on_conflict: replace / keep_both` | admin |
+| `ribbesteker/recipes/export` | the recipe as a JSON file body. The browser does the download | all users |
+| `ribbesteker/recipes/simulate` | recipe + estimate → timeline and core curve | all users |
+| `ribbesteker/cook/subscribe` | (M6) live updates for the Cook tab | all users |
+
+### 9.8 Testing
+- `core/`:
+  - validator tests with good and bad recipes, and every rule in 9.3
+  - migration tests
+  - core-ended phases in the simulator: ends on target, ignores a single noisy spike,
+    respects `min_minutes`, hits `max_minutes` with an alert, waits during a probe dropout,
+    and the predicted finish follows the ETA
+  - the **golden test**: the M1 simulation results for thin, normal and thick, recorded
+    before the refactor, must come out the same from the built-in JSON recipe through the
+    generic engine
+- HA: store and websocket tests with `pytest-homeassistant-custom-component`, including
+  admin-only writes, import conflicts, and "a running cook uses a copy".
+- Panel: build check in CI later, and a manual run-through in the browser for each
+  milestone. Unit tests only for the form ↔ JSON mapping.
+
+### 9.9 Decided
+- **Kinds of recipes:** timed stages with core guards (the ribbe), and phases that end
+  when the core reaches a target (roasts). See 9.1.
+- **Text language:** one language per recipe.
+- **Access:** the panel, including the Cook tab, is admin-only to begin with. It can be
+  opened to all users later (9.6).
