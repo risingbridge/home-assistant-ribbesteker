@@ -1,0 +1,115 @@
+{
+  "format": "ribbesteker-recipe",
+  "schema_version": 1,
+  "id": "nrk_langtidsstekt_ribbe",
+  "name": "Langtidsstekt ribbe (NRK)",
+  "description": "Slow-roasted rib, about 3 kg, 5–7 cm thick, with bone. The core temperature after the first hour sets how long the 90 °C stage runs.",
+  "source_url": "https://www.nrk.no/mat/langtidsstekt-ribbe-1.13282509",
+  "language": "en",
+  "default_estimate": "normal",
+  "estimates": [
+    {"id": "thin", "label": "Thin (2–4 cm)", "assumed_checkpoint_core": 80},
+    {"id": "normal", "label": "Normal (5–7 cm)", "assumed_checkpoint_core": 70},
+    {"id": "thick", "label": "Thick (8–9 cm)", "assumed_checkpoint_core": 50}
+  ],
+  "phases": [
+    {
+      "id": "tempering",
+      "name": "Temper",
+      "oven": "keep",
+      "before_start": {"lead_minutes": 60},
+      "action": {"text": "Take the rib out of the fridge.", "needs_confirm": false}
+    },
+    {
+      "id": "preheat",
+      "name": "Preheat and scald",
+      "oven": {"temp": 170, "mode": "conventional"},
+      "before_start": {"lead_minutes": 15},
+      "starts_cook": true,
+      "end": "confirm",
+      "nominal_minutes": 15,
+      "deadline_minutes": 75,
+      "on_deadline": "oven_off",
+      "action": {
+        "text": "Pour boiling salted water over the skin. Put the rib skin side down in the water, rub garlic and rosemary into the meat side, and put the probe in the thickest part. Put it in the oven and confirm.",
+        "needs_confirm": true
+      }
+    },
+    {
+      "id": "render",
+      "name": "Stage 1: 170 °C",
+      "oven": {"temp": 170, "mode": "conventional"},
+      "duration_minutes": 60,
+      "expected_core_at_end": 70,
+      "checkpoint": {
+        "sets_duration_of": "slow",
+        "table": [[50, 330], [70, 240], [80, 180]],
+        "round_minutes": 5,
+        "min_minutes": 150,
+        "max_minutes": 390
+      }
+    },
+    {
+      "id": "slow",
+      "name": "Stage 2: 90 °C",
+      "oven": {"temp": 90, "mode": "fan"},
+      "duration_minutes": 240,
+      "expected_core_at_end": 85,
+      "exit_guard": {"min_core": 83, "extend_minutes": 15, "max_extension_minutes": 90},
+      "action": {
+        "text": "Turn the rib skin side up, raise it on a bridge (a bowl or a ball of foil), and put the probe back in.",
+        "needs_confirm": true,
+        "reminder_minutes": 5
+      }
+    },
+    {
+      "id": "stage3",
+      "name": "Stage 3: 110 °C",
+      "oven": {"temp": 110, "mode": "fan"},
+      "duration_minutes": 60,
+      "expected_core_at_end": 91,
+      "action": {
+        "text": "Add carrot, parsley root or celeriac, and onion around the rib.",
+        "needs_confirm": true,
+        "reminder_minutes": 5
+      }
+    },
+    {
+      "id": "stage4",
+      "name": "Stage 4: 150 °C",
+      "oven": {"temp": 150, "mode": "fan"},
+      "duration_minutes": 30,
+      "expected_core_at_end": 96,
+      "exit_warning": {"core_below": 90}
+    },
+    {
+      "id": "stage5",
+      "name": "Stage 5: 210 °C",
+      "oven": {"temp": 210, "mode": "fan"},
+      "duration_minutes": 15,
+      "action": {"text": "Watch the rib so it does not burn.", "needs_confirm": false}
+    },
+    {
+      "id": "grill",
+      "name": "Grill the crackling",
+      "oven": "keep",
+      "end": "confirm",
+      "nominal_minutes": 5,
+      "deadline_minutes": 15,
+      "on_deadline": "next",
+      "action": {
+        "text": "Turn on the grill and watch the crackling closely. Confirm when it is done.",
+        "needs_confirm": true,
+        "reminder_minutes": 2,
+        "urgent": true
+      }
+    },
+    {
+      "id": "rest",
+      "name": "Rest",
+      "oven": "off",
+      "duration_minutes": 10,
+      "action": {"text": "Take the rib out and let it rest.", "needs_confirm": true}
+    }
+  ]
+}

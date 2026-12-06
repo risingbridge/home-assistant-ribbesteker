@@ -1,20 +1,22 @@
+"""The recipe model and the built-in NRK ribbe."""
+
 from datetime import timedelta
 
 import pytest
 
+from custom_components.ribbesteker.core.builtin import load_builtin_recipes, nrk_ribbe
 from custom_components.ribbesteker.core.recipe import (
+    DONE,
     MAX_OVEN_TEMP,
-    PHASES,
+    EndRule,
+    OnDeadline,
     OvenMode,
-    PhaseId,
     Settings,
-    Thickness,
-    next_phase,
-    slow_duration_for_core,
-    slow_duration_for_thickness,
+    clamp_oven_temp,
 )
 
-S = Settings()
+RIBBE = nrk_ribbe()
+CHECKPOINT = RIBBE.phase("render").checkpoint
 
 
 def hours(h: float) -> timedelta:
@@ -32,45 +34,72 @@ def hours(h: float) -> timedelta:
     ],
 )
 def test_checkpoint_table(core, expected):
-    assert slow_duration_for_core(core, S) == expected
+    assert CHECKPOINT.duration_for_core(core) == expected
 
 
 def test_checkpoint_extrapolates_and_clamps():
-    assert slow_duration_for_core(95.0, S) == S.slow_min
-    assert slow_duration_for_core(20.0, S) == S.slow_max
-    # Between the last point and the clamp, the end segment is extended.
-    assert slow_duration_for_core(85.0, S) == hours(2.5)
+    assert CHECKPOINT.duration_for_core(95.0) == hours(2.5)
+    assert CHECKPOINT.duration_for_core(20.0) == hours(6.5)
+    assert CHECKPOINT.duration_for_core(85.0) == hours(2.5)
 
 
 def test_checkpoint_rounds_to_five_minutes():
-    assert slow_duration_for_core(69.6, S).total_seconds() % 300 == 0
+    assert CHECKPOINT.duration_for_core(69.6).total_seconds() % 300 == 0
 
 
-def test_thickness_guess_matches_table():
-    assert slow_duration_for_thickness(Thickness.THIN, S) == hours(3)
-    assert slow_duration_for_thickness(Thickness.NORMAL, S) == hours(4)
-    assert slow_duration_for_thickness(Thickness.THICK, S) == hours(5.5)
+def test_estimates_give_planned_durations():
+    assert RIBBE.planned_durations("thin") == {"slow": hours(3)}
+    assert RIBBE.planned_durations("normal") == {"slow": hours(4)}
+    assert RIBBE.planned_durations("thick") == {"slow": hours(5.5)}
+    assert RIBBE.planned_durations(None) == {"slow": hours(4)}  # default: normal
+    with pytest.raises(KeyError):
+        RIBBE.planned_durations("huge")
 
 
-def test_recipe_never_asks_for_more_than_max_or_grill():
-    for spec in PHASES:
-        if spec.oven_temp is not None:
-            assert spec.oven_temp <= MAX_OVEN_TEMP
+def test_builtin_recipes_load():
+    recipes = load_builtin_recipes()
+    assert "nrk_langtidsstekt_ribbe" in recipes
+
+
+def test_ribbe_oven_steps_match_nrk():
+    oven = {p.id: p.oven for p in RIBBE.phases}
+    assert (oven["render"].temp, oven["render"].mode) == (170, OvenMode.CONVENTIONAL)
+    assert (oven["slow"].temp, oven["slow"].mode) == (90, OvenMode.FAN)
+    assert oven["stage3"].temp == 110
+    assert oven["stage4"].temp == 150
+    assert oven["stage5"].temp == 210
+    assert oven["grill"] is None  # keep: the user turns the grill on
+    assert oven["rest"].mode == OvenMode.OFF
+    assert RIBBE.phase("render").duration == timedelta(minutes=60)
+    assert RIBBE.phase("slow").exit_guard.min_core == 83
+
+
+def test_ribbe_waiting_steps_have_deadlines():
+    preheat = RIBBE.phase("preheat")
+    assert preheat.starts_cook and preheat.end == EndRule.CONFIRM
+    assert preheat.on_deadline == OnDeadline.OVEN_OFF
+    grill = RIBBE.phase("grill")
+    assert grill.on_deadline == OnDeadline.NEXT
+    assert grill.deadline == timedelta(minutes=15)
+    assert grill.action.urgent
+
+
+def test_never_above_max_or_grill():
+    for spec in RIBBE.phases:
+        if spec.oven is not None and spec.oven.temp is not None:
+            assert spec.oven.temp <= MAX_OVEN_TEMP
     assert {m.value for m in OvenMode} == {"conventional", "fan", "off"}
 
 
-def test_recipe_oven_steps_match_nrk():
-    by_id = {s.id: s for s in PHASES}
-    assert (by_id[PhaseId.RENDER].oven_temp, by_id[PhaseId.RENDER].oven_mode) == (170, OvenMode.CONVENTIONAL)
-    assert (by_id[PhaseId.SLOW].oven_temp, by_id[PhaseId.SLOW].oven_mode) == (90, OvenMode.FAN)
-    assert by_id[PhaseId.STAGE3].oven_temp == 110
-    assert by_id[PhaseId.STAGE4].oven_temp == 150
-    assert by_id[PhaseId.STAGE5].oven_temp == 210
-    assert by_id[PhaseId.GRILL].oven_mode is None  # the user turns the grill on
-    assert by_id[PhaseId.REST].oven_mode == OvenMode.OFF
-
-
 def test_phase_order():
-    assert next_phase(PhaseId.RENDER) == PhaseId.SLOW
-    assert next_phase(PhaseId.GRILL) == PhaseId.REST
-    assert next_phase(PhaseId.REST) == PhaseId.DONE
+    assert RIBBE.next_phase("render") == "slow"
+    assert RIBBE.next_phase("grill") == "rest"
+    assert RIBBE.next_phase("rest") == DONE
+    assert [p.id for p in RIBBE.before_start_phases] == ["tempering", "preheat"]
+    assert RIBBE.first_cook_phase.id == "render"
+
+
+def test_installation_ceiling_can_only_be_lowered():
+    assert clamp_oven_temp(250, Settings()) == 210
+    assert clamp_oven_temp(200, Settings(max_oven_temp=180)) == 180
+    assert clamp_oven_temp(200, Settings(max_oven_temp=300)) == 200

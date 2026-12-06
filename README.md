@@ -9,9 +9,10 @@ See [PLAN.md](PLAN.md) for the design and milestones.
 
 ## Status
 
-Milestone 1 is done: the cooking logic in `custom_components/ribbesteker/core/`, which
-does not depend on Home Assistant. The Home Assistant integration itself comes in
-milestone 2.
+Milestones 1 and 2 are done: the cooking logic in `custom_components/ribbesteker/core/`,
+which does not depend on Home Assistant, runs any recipe written as JSON. The NRK ribbe is
+the built-in recipe, in `custom_components/ribbesteker/recipes/`. The Home Assistant
+integration itself comes in milestone 3.
 
 ## Development
 
@@ -26,6 +27,6 @@ uv pip install --python .venv/bin/python -e ".[test]"
 Simulate a cook:
 
 ```bash
-.venv/bin/python scripts/simulate.py --rib thick --guess normal
+.venv/bin/python scripts/simulate.py --rib thick --estimate normal
 .venv/bin/python scripts/simulate.py --now 08:30 --start 10:00 --events
 ```

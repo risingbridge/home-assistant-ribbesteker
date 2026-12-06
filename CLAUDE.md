@@ -17,7 +17,8 @@ milestones, including which one is done. Keep it up to date when a decision chan
   ```
 - Tests: `.venv/bin/pytest`. It runs in asyncio "auto" mode, as the Home Assistant
   test plugin expects.
-- Simulate a cook: `.venv/bin/python scripts/simulate.py --rib thick --guess normal --events`
+- Simulate a cook: `.venv/bin/python scripts/simulate.py --rib thick --estimate normal --events`
+  (`--recipe file.json` for another recipe)
 
 ## Rules that must not break
 
@@ -31,13 +32,17 @@ milestones, including which one is done. Keep it up to date when a decision chan
   that the user picks.
 - **Oven commands are never repeated.** When the engine catches up several phases at
   once, it sends only the last oven command, and only if it changed.
-- Every behaviour change in `core/` comes with a test, and the simulation tests in
-  `tests/test_simulation.py` must still pass.
+- **Recipes are data.** No recipe-specific code in the engine: a new behaviour becomes a
+  phase rule in `core/recipe.py`, parsed and validated in `core/recipe_schema.py`. The
+  validator's safety rules (PLAN.md §9.3) apply to every recipe, built-in or imported.
+- Every behaviour change in `core/` comes with a test. The simulation tests and the
+  golden test (`tests/test_golden.py`, M1 results the built-in recipe must reproduce)
+  must still pass. Never re-record `tests/golden/` to make a test pass.
 
 ## Recipe facts and assumptions
 
-The recipe data lives in `core/recipe.py`. Where the recipe is silent, these are the
-assumptions made:
+The built-in recipe is `custom_components/ribbesteker/recipes/nrk_langtidsstekt_ribbe.json`.
+Where the NRK recipe is silent, these are the assumptions made:
 - The fan stays on after 11:00 (the 110, 150 and 210 °C stages).
 - "Ready" means the end of the 10-minute rest.
 

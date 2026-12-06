@@ -78,6 +78,31 @@ class ProbeTracker:
             return None
         return best.temp
 
+    def held_at_or_above(
+        self, target: float, since: datetime, until: datetime, hold: timedelta
+    ) -> Optional[datetime]:
+        """The first time the core had been at or above ``target`` for ``hold``.
+
+        Counts readings from ``since`` to ``until``. A run of readings breaks on a
+        reading below the target, an implausible one, or a gap longer than the
+        stale limit. Returns the time of the reading that completes the run.
+        """
+        run_start: Optional[datetime] = None
+        last_at: Optional[datetime] = None
+        for reading in self._readings:
+            if reading.at < since or reading.at > until:
+                continue
+            ok = target <= reading.temp <= self._settings.probe_max_plausible
+            gap_ok = last_at is not None and reading.at - last_at <= self._settings.probe_stale_after
+            if not ok:
+                run_start = None
+            elif run_start is None or not gap_ok:
+                run_start = reading.at
+            last_at = reading.at
+            if run_start is not None and reading.at - run_start >= hold:
+                return reading.at
+        return None
+
     def rate_per_hour(self, now: datetime) -> Optional[float]:
         """Rise rate in °C/h from a least-squares fit over the rate window.
 

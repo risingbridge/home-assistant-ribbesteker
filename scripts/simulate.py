@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Simulate a full ribbe cook and print the timeline.
+"""Simulate a full cook of a recipe and print the timeline.
 
 Examples:
     .venv/bin/python scripts/simulate.py
-    .venv/bin/python scripts/simulate.py --rib thick --guess normal
-    .venv/bin/python scripts/simulate.py --start 10:00 --now 08:30
-    .venv/bin/python scripts/simulate.py --rib normal --events
+    .venv/bin/python scripts/simulate.py --rib thick --estimate normal
+    .venv/bin/python scripts/simulate.py --start 10:00 --now 08:30 --events
+    .venv/bin/python scripts/simulate.py --recipe my_recipe.json --k 0.01
 """
 
 from __future__ import annotations
@@ -18,8 +18,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from custom_components.ribbesteker.core.engine import Event, SetOven  # noqa: E402
-from custom_components.ribbesteker.core.recipe import Thickness  # noqa: E402
-from custom_components.ribbesteker.core.simulator import simulate  # noqa: E402
+from custom_components.ribbesteker.core.recipe_schema import RecipeError, load_recipe_file  # noqa: E402
+from custom_components.ribbesteker.core.builtin import nrk_ribbe  # noqa: E402
+from custom_components.ribbesteker.core.simulator import RIB_K, SimUser, simulate  # noqa: E402
 
 DAY = datetime(2026, 12, 24, tzinfo=timezone(timedelta(hours=1)))
 
@@ -35,31 +36,52 @@ def fmt(t) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--rib", choices=[t.value for t in Thickness], default="normal", help="the simulated rib")
-    parser.add_argument("--guess", choices=[t.value for t in Thickness], help="the user's thickness guess (default: same as --rib)")
+    parser.add_argument("--recipe", type=Path, help="recipe JSON file (default: the built-in NRK ribbe)")
+    parser.add_argument("--rib", choices=sorted(RIB_K), default="normal", help="the simulated rib (ribbe only)")
+    parser.add_argument("--k", type=float, help="heating constant per minute, instead of --rib")
+    parser.add_argument("--start-core", type=float, default=10.0, help="core temperature at the start")
+    parser.add_argument("--estimate", help="the user's estimate id (default: the recipe's default)")
     parser.add_argument("--now", default="10:00", help="clock time the simulation begins (HH:MM)")
-    parser.add_argument("--start", help="scheduled start time (HH:MM). Without it, the rib goes in at --now")
+    parser.add_argument("--start", help="scheduled start time (HH:MM). Without it, the food goes in at --now")
     parser.add_argument("--events", action="store_true", help="print every event and oven command")
     args = parser.parse_args()
 
-    rib = Thickness(args.rib)
+    try:
+        recipe = load_recipe_file(args.recipe) if args.recipe else nrk_ribbe()
+    except RecipeError as err:
+        print("The recipe is not valid:")
+        for issue in err.issues:
+            print(f"  {issue}")
+        return 1
+
+    has = {p.id for p in recipe.phases}
     result = simulate(
         at_clock(args.now),
-        thickness=rib,
-        guess=Thickness(args.guess) if args.guess else rib,
+        recipe=recipe,
+        rib=args.rib,
+        food_k=args.k,
+        start_core=args.start_core,
+        estimate=args.estimate,
         start_time=at_clock(args.start) if args.start else None,
+        user=SimUser(
+            grill_phase="grill" if "grill" in has else None,
+            probe_moved_phase="slow" if "slow" in has else None,
+        ),
     )
     state = result.engine.state
 
-    print(f"Rib: {rib.value}   checkpoint core: "
-          f"{state.checkpoint_core:.1f} °C" if state.checkpoint_core is not None else "n/a", end="")
-    print(f"   90 °C stage: {state.slow_duration} (+{state.slow_extended_by} extension)")
+    print(f"Recipe: {recipe.name}   estimate: {state.estimate or '–'}")
+    if state.checkpoint_core is not None:
+        print(f"Checkpoint core: {state.checkpoint_core:.1f} °C")
+    for phase, duration in state.durations.items():
+        extra = state.extensions.get(phase)
+        print(f"{phase}: {duration}" + (f" (+{extra} extension)" if extra else ""))
     print()
-    print(f"{'Phase':<10} {'Start':>5}  {'Core at start':>13}")
-    core_at = {p.at: p.core for p in result.trace}
+    print(f"{'Phase':<12} {'Start':>5}  {'Core at start':>13}")
     for phase, start in state.history:
-        core = core_at.get(min(core_at, key=lambda t: abs(t - start))) if core_at else None
-        print(f"{phase.value:<10} {fmt(start):>5}  {core:>10.1f} °C" if core is not None else f"{phase.value:<10} {fmt(start):>5}")
+        point = min(result.trace, key=lambda p: abs(p.at - start)) if result.trace else None
+        core = f"{point.core:>10.1f} °C" if point else ""
+        print(f"{phase:<12} {fmt(start):>5}  {core}")
     print()
     print(f"Finished: {fmt(result.finished_at)}")
     max_set = max((o.temp or 0 for _, o in result.oven_commands), default=0)
@@ -71,9 +93,9 @@ def main() -> int:
             if isinstance(o, SetOven):
                 print(f"{fmt(t)}  OVEN   {o.mode.value} {o.temp if o.temp is not None else ''}")
             elif isinstance(o, Event):
-                detail = o.action.value if o.action else (o.alert.value if o.alert else "")
+                detail = o.alert.value if o.alert else (o.action or "")
                 data = f" {o.data}" if o.data else ""
-                print(f"{fmt(t)}  {o.kind.value:<17} {o.phase.value:<9} {detail}{data}")
+                print(f"{fmt(t)}  {o.kind.value:<17} {o.phase:<10} {detail}{data}")
     return 0
 
 

@@ -1,12 +1,13 @@
-"""A simple oven and rib model, and a runner that drives the engine against it.
+"""A simple oven and food model, and a runner that drives the engine against it.
 
-Used by the tests, by ``scripts/simulate.py``, and later by the dry-run mode.
+Used by the tests, by ``scripts/simulate.py``, and later by the recipe preview and
+the dry-run mode.
 
-Rib model: first order, dT/dt = k·(T_oven − T), with k calibrated per thickness
-so that a rib tempered to 10 °C reaches the recipe's checkpoint temperature
-after 60 min in a preheated 170 °C oven (80, 70 and 50 °C). Real ribs stall
-from evaporation, so this model runs a bit hot in the later stages. It is good
-enough to exercise the engine, not to predict a real cook.
+Food model: first order, dT/dt = k·(T_oven − T). For the NRK ribbe, k is
+calibrated per thickness so that a rib tempered to 10 °C reaches the recipe's
+checkpoint temperature after 60 min in a preheated 170 °C oven (80, 70 and 50 °C).
+Real meat stalls from evaporation, so this model runs a bit hot in the later
+stages. It is good enough to exercise the engine, not to predict a real cook.
 """
 
 from __future__ import annotations
@@ -15,10 +16,11 @@ import math
 import random
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
+from .builtin import nrk_ribbe
 from .engine import Engine, Event, EventKind, Output, SetOven
-from .recipe import Action, OvenMode, PhaseId, Thickness
+from .recipe import OvenMode, Recipe
 
 
 def k_for_checkpoint(core_after_hour: float, start_core: float = 10.0, oven: float = 170.0) -> float:
@@ -26,10 +28,10 @@ def k_for_checkpoint(core_after_hour: float, start_core: float = 10.0, oven: flo
     return -math.log((oven - core_after_hour) / (oven - start_core)) / 60.0
 
 
-RIB_K = {
-    Thickness.THIN: k_for_checkpoint(80.0),
-    Thickness.NORMAL: k_for_checkpoint(70.0),
-    Thickness.THICK: k_for_checkpoint(50.0),
+RIB_K: Dict[str, float] = {
+    "thin": k_for_checkpoint(80.0),
+    "normal": k_for_checkpoint(70.0),
+    "thick": k_for_checkpoint(50.0),
 }
 
 ROOM_TEMP = 20.0
@@ -64,7 +66,7 @@ class OvenModel:
 
 
 @dataclass
-class RibModel:
+class FoodModel:
     k: float
     core: float = 10.0
 
@@ -75,20 +77,27 @@ class RibModel:
 
 @dataclass
 class SimUser:
-    """How the simulated person behaves."""
+    """How the simulated person behaves.
+
+    They confirm every action that needs it after ``confirm_delay``. In the
+    ``grill_phase`` they turn the grill on and confirm ``grill_time`` later. In
+    the ``probe_moved_phase`` the probe reads low for a while after the confirm,
+    as when the rib is flipped and the probe put back in.
+    """
 
     confirm_delay: timedelta = timedelta(minutes=2)
-    grill_time: timedelta = timedelta(minutes=5)  # grill on until the crackling is done
+    grill_phase: Optional[str] = "grill"
+    grill_time: timedelta = timedelta(minutes=5)
     confirms_grill: bool = True
-    # When flipping the rib, the probe reads low for a while after it goes back in.
-    flip_probe_dip: float = 15.0
-    flip_dip_recovery: timedelta = timedelta(minutes=3)
+    probe_moved_phase: Optional[str] = "slow"
+    probe_dip: float = 15.0
+    probe_dip_recovery: timedelta = timedelta(minutes=3)
 
 
 @dataclass
 class TracePoint:
     at: datetime
-    phase: PhaseId
+    phase: str
     oven_target: Optional[float]
     oven_mode: OvenMode
     oven_temp: float
@@ -111,40 +120,42 @@ class SimResult:
     def oven_commands(self) -> List[Tuple[datetime, SetOven]]:
         return [(t, o) for t, o in self.outputs if isinstance(o, SetOven)]
 
-    def phase_starts(self) -> List[Tuple[PhaseId, datetime]]:
-        return list(self.engine.state.history)
-
 
 def simulate(
     begin: datetime,
     *,
-    thickness: Thickness = Thickness.NORMAL,
-    rib_k: Optional[float] = None,
+    recipe: Optional[Recipe] = None,
+    rib: str = "normal",
+    food_k: Optional[float] = None,
+    start_core: float = 10.0,
     start_time: Optional[datetime] = None,
-    guess: Optional[Thickness] = None,
+    estimate: Optional[str] = None,
     engine: Optional[Engine] = None,
     user: Optional[SimUser] = None,
     step: timedelta = timedelta(seconds=30),
     probe_interval: timedelta = timedelta(seconds=60),
     probe_noise: float = 0.2,
     probe_dropouts: Tuple[Tuple[datetime, datetime], ...] = (),
-    max_duration: timedelta = timedelta(hours=16),
+    max_duration: timedelta = timedelta(hours=26),
     seed: int = 1,
 ) -> SimResult:
     """Run a full cook from ``begin``.
 
-    Without ``start_time`` the rib goes in at ``begin`` (oven already preheated).
-    With ``start_time`` the oven starts cold and the user puts the rib in when
-    the engine asks, at the start time.
+    Without ``start_time`` the food goes in at ``begin`` and the oven is already
+    at the first cook phase's temperature. With ``start_time`` the oven starts
+    cold and the user puts the food in when the engine asks, at the start time.
     """
+    recipe = recipe or nrk_ribbe()
     engine = engine or Engine()
     user = user or SimUser()
     rng = random.Random(seed)
-    rib = RibModel(k=rib_k if rib_k is not None else RIB_K[thickness], core=10.0)
+    food = FoodModel(k=food_k if food_k is not None else RIB_K[rib], core=start_core)
     oven = OvenModel()
     if start_time is None:
-        oven.apply(SetOven(170.0, OvenMode.CONVENTIONAL))
-        oven.temp = 170.0
+        first = recipe.first_cook_phase.oven
+        if first is not None and first.heats:
+            oven.apply(SetOven(first.temp, first.mode))
+            oven.temp = first.temp or ROOM_TEMP
     result = SimResult(engine)
 
     def handle(t: datetime, outputs: List[Output]) -> None:
@@ -155,34 +166,33 @@ def simulate(
             elif isinstance(o, Event) and o.kind == EventKind.FINISHED:
                 result.finished_at = t
 
-    rib_in = start_time is None
+    food_in = start_time is None
     probe_dip_until: Optional[datetime] = None
     grill_on_at: Optional[datetime] = None
     next_probe = begin
     t = begin
 
     # The probe is read once before the start, as the HA layer would do.
-    handle(t, engine.update_probe(t, rib.core))
-    handle(t, engine.start(t, start_time=start_time, thickness=guess or thickness))
+    handle(t, engine.update_probe(t, food.core))
+    handle(t, engine.start(t, recipe, start_time=start_time, estimate=estimate))
 
     end = begin + max_duration
     minutes = step.total_seconds() / 60.0
     while t < end and engine.is_active:
         t += step
         oven.step(minutes)
-        if rib_in:
-            rib.step(oven.temp, minutes)
+        if food_in:
+            food.step(oven.temp, minutes)
 
-        # Probe reading.
         if t >= next_probe:
             next_probe = t + probe_interval
             dropped = any(a <= t < b for a, b in probe_dropouts)
             reading: Optional[float] = None
             if not dropped:
-                reading = rib.core + rng.gauss(0.0, probe_noise)
+                reading = food.core + rng.gauss(0.0, probe_noise)
                 if probe_dip_until is not None and t < probe_dip_until:
-                    left = (probe_dip_until - t) / user.flip_dip_recovery
-                    reading -= user.flip_probe_dip * left
+                    left = (probe_dip_until - t) / user.probe_dip_recovery
+                    reading -= user.probe_dip * left
             handle(t, engine.update_probe(t, reading))
         else:
             handle(t, engine.tick(t))
@@ -194,35 +204,36 @@ def simulate(
                 oven.target,
                 oven.mode,
                 oven.temp,
-                rib.core,
+                food.core,
                 engine.tracker.latest(t),
             )
         )
 
         # The user.
         st = engine.state
-        action = st.pending_action
-        if action is None or st.action_since is None:
+        spec = recipe.phase(st.phase) if recipe.has_phase(st.phase) else None
+        if not st.action_pending or st.action_since is None or spec is None or spec.action is None:
+            continue
+        if not spec.action.needs_confirm:
             continue
         waited = t - st.action_since
-        if action == Action.SCALD_AND_PUT_IN:
-            if start_time is not None and t >= max(start_time, st.action_since + user.confirm_delay):
-                rib_in = True
+        if spec.starts_cook:
+            ready_at = st.action_since + user.confirm_delay
+            if start_time is not None:
+                ready_at = max(start_time, ready_at)
+            if t >= ready_at:
+                food_in = True
                 handle(t, engine.confirm(t))
-        elif action == Action.TURN_ON_GRILL:
+        elif spec.id == user.grill_phase:
             if grill_on_at is None and waited >= user.confirm_delay:
                 oven.grill = True
                 grill_on_at = t
-            if (
-                user.confirms_grill
-                and grill_on_at is not None
-                and t - grill_on_at >= user.grill_time
-            ):
+            if user.confirms_grill and grill_on_at is not None and t - grill_on_at >= user.grill_time:
                 handle(t, engine.confirm(t))
-        elif action == Action.FLIP_AND_BRIDGE and waited >= user.confirm_delay:
-            probe_dip_until = t + user.flip_dip_recovery
-            handle(t, engine.confirm(t))
-        elif action in (Action.ADD_VEGETABLES, Action.TAKE_OUT_AND_REST) and waited >= user.confirm_delay:
+        elif waited >= user.confirm_delay:
+            if spec.id == user.probe_moved_phase:
+                probe_dip_until = t + user.probe_dip_recovery
             handle(t, engine.confirm(t))
 
     return result
+

@@ -91,12 +91,13 @@ custom_components/ribbesteker/
   const.py
   config_flow.py         # + options flow
   core/                  # PURE, no HA imports (done in M1)
-    recipe.py            # the recipe as data: phases, setpoints, guards, Settings, checkpoint table
+    recipe.py            # the recipe model (phases and their rules) and installation Settings
     engine.py            # state machine, timing, checkpoint adjustment, alerts, timeline, persistence
     predictor.py         # probe tracking: staleness, probe moved, rate (°C/h), ETA
     simulator.py         # oven + rib thermal model and a runner (tests, CLI, later the dry run)
-    recipe_schema.py     # (§9) parse + validate recipe JSON, migrations between schema versions
-  recipes/               # (§9) built-in recipes, read-only: nrk_langtidsstekt_ribbe.json
+    recipe_schema.py     # parse, validate, migrate and serialise recipe JSON (done in M2)
+    builtin.py           # loads the built-in recipes
+  recipes/               # built-in recipes, read-only: nrk_langtidsstekt_ribbe.json (done in M2)
   recipe_store.py        # (§9) the user's recipes in HA storage
   websocket_api.py       # (§9) list/get/save/delete/validate/import/export/simulate
   panel.py               # (§9) registers the sidebar panel and serves its JS
@@ -110,7 +111,8 @@ custom_components/ribbesteker/
 frontend/                # (§9) panel source: Lit + TypeScript, built with Vite
 scripts/simulate.py      # CLI: simulate a cook and print the timeline
 tests/
-  test_recipe.py  test_predictor.py  test_engine.py  test_simulation.py   # M1, no HA
+  test_recipe.py  test_recipe_schema.py  test_predictor.py  test_engine.py
+  test_simulation.py  test_golden.py  golden/m1_simulations.json   # M1–M2, no HA
   test_config_flow.py    # M2, pytest-homeassistant-custom-component
 ```
 
@@ -357,14 +359,36 @@ for a real Christmas.
    - Dev environment: uv with Python 3.14, and `pytest-homeassistant-custom-component`
      installed (currently Home Assistant 2026.10.4). pytest runs in asyncio "auto" mode, as
      Home Assistant's own tests do.
-2. **M2 – Recipes as data (no HA):** the recipe format, validator and migrations in
-   `core/recipe_schema.py`; the NRK ribbe as `recipes/nrk_langtidsstekt_ribbe.json`; the
-   engine driven by the recipe's phase rules instead of hard-coded phases (§9). *Done
-   when:* the golden test passes. That test records the M1 simulation results before the
-   refactor, and the built-in recipe must reproduce them through the generic engine.
-   Validator tests cover good and bad recipes.
-   This comes before the HA glue, because the entities, options and stored cook state
-   all depend on the recipe format.
+2. **M2 – Recipes as data (no HA): ✅ done.** `core/recipe.py` (the recipe model and
+   installation `Settings`), `core/recipe_schema.py` (parse, validate, migrate, serialise),
+   `core/builtin.py`, `recipes/nrk_langtidsstekt_ribbe.json`, and the engine rewritten to
+   run any recipe. The golden test (`tests/test_golden.py`) replays 8 simulated cooks
+   recorded from the M1 engine; the built-in JSON recipe reproduces every phase time, oven
+   command and event. 131 tests in all, including the validator rules, core-ended phases
+   (a roast that ends at 56 °C), the status sensor's states, reset and the preheat deadline.
+   Decisions made while building:
+   - Every recipe has exactly one `starts_cook` phase, the last before-start phase.
+     Confirming it means "the food is in". This is what a scheduled start waits for.
+   - `on_deadline` has two values. `"next"` goes to the next phase, which must turn the
+     oven off (the grill step). `"oven_off"` turns the oven off and keeps waiting for the
+     confirm; a late confirm heats the oven again (the preheat step, whose deadline is 75
+     min after it starts, i.e. 60 min after the start time). `"next"` is not allowed on the
+     `starts_cook` phase, since that would start the cook without the user.
+   - Alerts got generic names: `grill_timeout` → `deadline_passed`,
+     `core_low_before_high_heat` → `core_low_at_exit`. New: `core_target_not_reached`.
+   - Unknown fields in recipe JSON are errors, so typos are caught.
+   - `wait_for_confirm` never holds back a phase that turns the oven off.
+   - The installation's `max_oven_temp` can lower the 210 °C ceiling, never raise it, both
+     in the validator and in the engine.
+   - A core-ended phase ends when readings have stayed at or above the target for 1 min
+     (`Settings.core_hold`). An implausible reading or a gap longer than the stale limit
+     breaks the run. `extend` works on its max time.
+   - The status is computed in the engine (`Engine.status()`, `Snapshot.status`), and
+     `Engine.reset()` goes from done or aborted back to idle.
+   - The stored cook state (version 2) carries the recipe copy. Version 1 states are
+     rejected; there were no real cooks stored yet.
+   - The built-in recipe's texts are in English (`"language": "en"`).
+   - Reading the built-in recipe files blocks, so the HA layer must do it in an executor.
 3. **M3 – HA integration, manual oven:** config flow, entities (with `select.ribbe_recipe`,
    `select.ribbe_estimate` and `sensor.ribbe_status`), notifications, persistence, restart test. The recipe store
    and the websocket API (§9), tested without a panel. **Also a test cook on the Electrolux
@@ -430,7 +454,7 @@ can declare in data**. The engine runs any recipe built from these rules:
 | RENDER: the hour-one core sets the 90 °C stage | `checkpoint: {sets_duration_of, table, round_minutes, min_minutes, max_minutes}` |
 | SLOW: extend while the core is behind | `exit_guard: {min_core, extend_minutes, max_extension_minutes}` |
 | STAGE4: warn before 210 °C with a low core | `exit_warning: {core_below}` |
-| GRILL: waits for a confirm, oven off at a deadline | `end: "confirm"` + `deadline_minutes` + `on_deadline: "oven_off"` |
+| GRILL: waits for a confirm, oven off at a deadline | `end: "confirm"` + `deadline_minutes` + `on_deadline: "next"` (the next phase turns the oven off), or `"oven_off"` (turn it off and keep waiting) |
 | Leave the oven as it is (GRILL) | `oven: "keep"` |
 | Thin/normal/thick guess | Recipe-level `estimates: [{id, label, assumed_checkpoint_core}]` |
 | Expected core curve | `expected_core_at_end` per phase |
@@ -496,7 +520,7 @@ shortened example:
      "action": {"text": "Skin side up, on a bridge, probe back in",
                 "needs_confirm": true, "reminder_minutes": 5}},
     {"id": "grill", "name": "Grill", "oven": "keep", "end": "confirm",
-     "nominal_minutes": 5, "deadline_minutes": 15, "on_deadline": "oven_off",
+     "nominal_minutes": 5, "deadline_minutes": 15, "on_deadline": "next",
      "action": {"text": "Turn on the grill and watch the crackling",
                 "needs_confirm": true, "reminder_minutes": 2, "urgent": true}},
     {"id": "rest", "name": "Rest", "oven": "off", "duration_minutes": 10,
@@ -530,10 +554,11 @@ A recipe is rejected if:
   defence.
 - any oven mode is something other than `conventional`, `fan`, `off` or `keep`. There is
   no grill mode in the format; a grill step is an action for the user.
-- **an `end: "confirm"` phase with the oven on has no `deadline_minutes` and
-  `on_deadline: "oven_off"`.** This rule also covers today's PREHEAT, which waits for a
-  confirm with the oven at 170 °C and no deadline, so the built-in recipe gets a deadline
-  there too (e.g. oven off 60 min after the start time).
+- **an `end: "confirm"` phase with the oven on (or "keep") has no `deadline_minutes` and
+  `on_deadline`.** With `"next"`, the next phase must turn the oven off; with
+  `"oven_off"`, the oven goes off and the phase keeps waiting. This rule also covers the
+  preheat step, which waits for a confirm with the oven at 170 °C; the built-in recipe
+  turns the oven off 60 min after the start time.
 - the last phase does not turn the oven off.
 - a core-ended phase has no `max_minutes` or no `nominal_minutes`, has
   `min_minutes > max_minutes`, or has a core target at or above its own oven temperature
