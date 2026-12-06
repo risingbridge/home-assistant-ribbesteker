@@ -13,10 +13,13 @@ milestones, including which one is done. Keep it up to date when a decision chan
   Python 3.14:
   ```bash
   uv venv --python 3.14 .venv
-  uv pip install --python .venv/bin/python -e ".[test]"
+  uv pip install --python .venv/bin/python -r pyproject.toml --extra test
   ```
+  Do not install the project itself (`-e .`): Home Assistant's loader breaks on the
+  editable install's path hook in `custom_components`.
 - Tests: `.venv/bin/pytest`. It runs in asyncio "auto" mode, as the Home Assistant
-  test plugin expects.
+  test plugin expects. `tests/ha/` holds the Home Assistant tests (config flow, a cook
+  through the entities, websocket API); the rest test `core/` without Home Assistant.
 - Simulate a cook: `.venv/bin/python scripts/simulate.py --rib thick --estimate normal --events`
   (`--recipe file.json` for another recipe)
 

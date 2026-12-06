@@ -1,0 +1,134 @@
+{
+  "config": {
+    "abort": {
+      "single_instance_allowed": "Ribbesteker is already set up.",
+      "reconfigure_successful": "Saved."
+    },
+    "step": {
+      "user": {
+        "title": "Ribbesteker",
+        "description": "Pick the core temperature probe, and where to send notifications. The oven is set by hand in this version: you are told what to set it to.",
+        "data": {
+          "name": "Name",
+          "probe_entity": "Core temperature probe",
+          "notify_services": "Notify services",
+          "persistent_notification": "Also show notifications in Home Assistant"
+        },
+        "data_description": {
+          "name": "Entity ids start with this, e.g. sensor.ribbe_status.",
+          "probe_entity": "The meat thermometer: the oven's own probe or an ESPHome probe. It may report every second or every 30 seconds.",
+          "notify_services": "For example mobile_app_my_phone."
+        }
+      },
+      "reconfigure": {
+        "title": "Ribbesteker",
+        "data": {
+          "probe_entity": "Core temperature probe",
+          "notify_services": "Notify services",
+          "persistent_notification": "Also show notifications in Home Assistant"
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Ribbesteker settings",
+        "description": "Settings for this kitchen. Everything about the food is in the recipe.",
+        "data": {
+          "wait_for_confirm": "Wait for Done before changing the oven",
+          "turn_off_on_abort": "Turn the oven off on abort",
+          "max_oven_temp": "Highest oven temperature",
+          "probe_stale_minutes": "Probe counts as lost after",
+          "probe_max_plausible": "Highest plausible core temperature"
+        },
+        "data_description": {
+          "wait_for_confirm": "Steps with an action (flip, add vegetables) wait for Done before their oven change and timer start.",
+          "max_oven_temp": "Never more than 210 °C."
+        }
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "action_required": { "name": "Action required" },
+      "off_track": { "name": "Off track" }
+    },
+    "button": {
+      "start": { "name": "Start" },
+      "confirm_step": { "name": "Done" },
+      "oven_set": { "name": "Oven set" },
+      "skip_phase": { "name": "Skip step" },
+      "abort": { "name": "Abort" },
+      "reset": { "name": "Reset" }
+    },
+    "datetime": {
+      "start_time": { "name": "Start time" }
+    },
+    "select": {
+      "recipe": { "name": "Recipe" },
+      "estimate": { "name": "Estimate" }
+    },
+    "sensor": {
+      "status": {
+        "name": "Status",
+        "state": {
+          "idle": "Idle",
+          "scheduled": "Scheduled",
+          "preparing": "Preparing",
+          "cooking": "Cooking",
+          "attention": "Attention",
+          "problem": "Problem",
+          "resting": "Resting",
+          "done": "Done",
+          "aborted": "Aborted"
+        }
+      },
+      "phase": { "name": "Phase" },
+      "target_oven_temp": { "name": "Target oven temperature" },
+      "expected_core_temp": { "name": "Expected core temperature" },
+      "core_rate": { "name": "Core rate" },
+      "next_step": { "name": "Next step" },
+      "next_step_at": { "name": "Next step at" },
+      "predicted_finish": { "name": "Predicted finish" }
+    }
+  },
+  "services": {
+    "start": {
+      "name": "Start",
+      "description": "Start a cook. Without a start time the food goes in now.",
+      "fields": {
+        "recipe": { "name": "Recipe", "description": "Recipe id. Default: the selected recipe." },
+        "start_time": { "name": "Start time", "description": "When the food goes in. The steps before (tempering, preheating) are planned back from it." },
+        "estimate": { "name": "Estimate", "description": "Estimate id, e.g. thin, normal or thick for the ribbe." }
+      }
+    },
+    "confirm_step": {
+      "name": "Done",
+      "description": "Confirm the waiting oven change, or else the current step's action."
+    },
+    "oven_set": {
+      "name": "Oven set",
+      "description": "Confirm that the oven has been set as asked."
+    },
+    "skip_phase": {
+      "name": "Skip step",
+      "description": "Go to the next step now, without the core temperature checks."
+    },
+    "extend_phase": {
+      "name": "Extend step",
+      "description": "Make the current step longer, or shorter with a negative number.",
+      "fields": {
+        "minutes": { "name": "Minutes", "description": "Minutes to add." }
+      }
+    },
+    "abort": {
+      "name": "Abort",
+      "description": "Abort the cook."
+    },
+    "reset": {
+      "name": "Reset",
+      "description": "From done or aborted back to idle."
+    }
+  }
+}

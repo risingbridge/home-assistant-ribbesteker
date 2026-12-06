@@ -1,0 +1,14 @@
+{
+  "domain": "ribbesteker",
+  "name": "Ribbesteker",
+  "codeowners": [],
+  "config_flow": true,
+  "dependencies": [
+    "http",
+    "websocket_api"
+  ],
+  "iot_class": "calculated",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "0.3.0"
+}

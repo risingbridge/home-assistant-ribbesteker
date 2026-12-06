@@ -1,0 +1,29 @@
+start:
+  fields:
+    recipe:
+      example: nrk_langtidsstekt_ribbe
+      selector:
+        text:
+    start_time:
+      selector:
+        datetime:
+    estimate:
+      example: normal
+      selector:
+        text:
+confirm_step:
+oven_set:
+skip_phase:
+extend_phase:
+  fields:
+    minutes:
+      required: true
+      example: 15
+      selector:
+        number:
+          min: -240
+          max: 240
+          step: 5
+          unit_of_measurement: min
+abort:
+reset:

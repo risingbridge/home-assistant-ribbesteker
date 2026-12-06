@@ -113,7 +113,7 @@ scripts/simulate.py      # CLI: simulate a cook and print the timeline
 tests/
   test_recipe.py  test_recipe_schema.py  test_predictor.py  test_engine.py
   test_simulation.py  test_golden.py  golden/m1_simulations.json   # M1–M2, no HA
-  test_config_flow.py    # M2, pytest-homeassistant-custom-component
+  ha/                    # M3, pytest-homeassistant-custom-component: config flow, cook, websocket
 ```
 
 **Main design rule:** nothing in `core/` imports Home Assistant, and the engine never
@@ -178,21 +178,21 @@ intervals) moves into the recipe (§9).
 | `select.ribbe_recipe` | select | Which recipe to cook. Locked while a cook runs (§9) |
 | `datetime.ribbe_start_time` | datetime | Optional scheduled start (the rib goes in). Sets the reminders |
 | `select.ribbe_estimate` | select | The recipe's size guess before the checkpoint, e.g. thin/normal/thick for the ribbe (gives the first predicted finish). Options come from the recipe |
-| `switch.ribbe_oven_control` | switch | Auto control of the oven on/off (manual override at any time) |
+| `switch.ribbe_oven_control` | switch | (M4) Auto control of the oven on/off (manual override at any time) |
 | `sensor.ribbe_status` | enum | **The one to build automations on**: idle, scheduled, preparing, cooking, attention, problem, resting, done, aborted. See "The status sensor" below |
 | `sensor.ribbe_phase` | enum | Current phase (P0–P10), with attributes for the full timeline |
-| `sensor.ribbe_target_oven_temp` | temp | What the oven should be set to now |
-| `sensor.ribbe_expected_core_temp` | temp | Where the core "should" be now, by the recipe curve |
+| `sensor.ribbe_target_oven_temperature` | temp | What the oven should be set to now (attribute `mode`) |
+| `sensor.ribbe_expected_core_temperature` | temp | Where the core "should" be now, by the recipe curve |
 | `sensor.ribbe_core_rate` | °C/h | Measured rise rate (smoothed) |
 | `sensor.ribbe_next_step` | text | "Skin side up and bridge at 11:00" |
 | `sensor.ribbe_next_step_at` | timestamp | When the next step happens |
 | `sensor.ribbe_predicted_finish` | timestamp | Predicted time it is ready to serve |
 | `binary_sensor.ribbe_action_required` | problem | Something needs doing at the oven |
 | `binary_sensor.ribbe_off_track` | problem | Core temp, probe or oven out of line |
-| `button.ribbe_start` / `confirm_step` / `skip_phase` / `abort` | button | Control |
+| `button.ribbe_start` / `done` / `oven_set` / `skip_step` / `abort` / `reset` | button | Control. Entity ids follow the names; `done` calls `confirm_step` |
 
 **Services:** `ribbesteker.start` (optional recipe, start_time, estimate), `confirm_step`,
-`set_phase` (jump, for recovery), `extend_phase` (minutes), `abort`, `reset` (from
+`oven_set` (manual oven, M3), `skip_phase`, `extend_phase` (minutes), `abort`, `reset` (from
 `done` or `aborted` back to `idle`).
 
 **Events:** `ribbesteker_step` (phase_entered, action_required, checkpoint_result,
@@ -404,16 +404,46 @@ for a real Christmas.
      rejected; there were no real cooks stored yet.
    - The built-in recipe's texts are in English (`"language": "en"`).
    - Reading the built-in recipe files blocks, so the HA layer must do it in an executor.
-3. **M3 – HA integration, manual oven:** config flow, entities (with `select.ribbe_recipe`,
-   `select.ribbe_estimate` and `sensor.ribbe_status`), notifications, persistence, restart test. The recipe store
-   and the websocket API (§9), tested without a panel. A first version of
-   `dashboards/ribbe.yaml` as a sidebar dashboard. Developed against a "fake oven" of
-   `input_number` helpers and a simulated probe, since the real oven is not available now.
+3. **M3 – HA integration, manual oven: ✅ built, still to try in a real Home Assistant.**
+   `__init__.py`, `config_flow.py` (with options and reconfigure), `coordinator.py`,
+   `notifications.py`, `recipe_store.py`, `websocket_api.py`, `services.py`, the entity
+   platforms, `strings.json`, `dashboards/ribbe.yaml` and `dashboards/fake_kitchen.yaml`
+   (a fake probe as an `input_number` package). 23 HA tests in `tests/ha/` (168 in all):
+   config and options flow, a cook with a manual oven, probe staleness and re-reported
+   values, an unavailable probe, restart with catch-up, scheduled start, services, the
+   throttling of a 1 s probe, and every websocket command including admin-only and "a
+   running cook uses a copy".
    **When the oven is available:** a test cook without control, to check the probe update
    rate, whether the oven stops on its own probe target, and whether temperatures can be
    changed with the probe in. *Done when:* a cook can be
    followed with only a probe, the dashboard and a phone, and recipes can be saved,
    imported and exported through the websocket API.
+   Decisions made while building:
+   - **Manual oven:** an oven command becomes an instruction ("Set the oven to 90 °C,
+     fan.") and a pending oven change, which makes the status `attention` until the user
+     presses **Oven set**. **Done** clears a pending oven change first and only then
+     confirms the step's action, so "the oven is set" is never taken as "the rib is in".
+   - Entity ids follow the translated names: `button.ribbe_done`, `button.ribbe_skip_step`,
+     `sensor.ribbe_target_oven_temperature`, `sensor.ribbe_expected_core_temperature`.
+   - The probe is read on `state_changed` and `state_reported`. °F and K are converted;
+     `unavailable`, `unknown` and non-numbers count as no reading.
+   - Entities update at most every 10 s (a `Debouncer`), at once on any engine output or
+     status change, and every 60 s while a cook runs. The cook state is stored in
+     `.storage/ribbesteker_cook` (engine, pending oven change, the selections for the next
+     cook): at once after commands and outputs, else at most every 30 s.
+   - Selects and the start time are locked while a cook runs. The start time is cleared
+     when a cook starts; during a cook the entity shows the cook's start time.
+   - Import's `on_conflict` defaults to `keep_both`. A built-in recipe can be imported as a
+     copy (new id) but never replaced.
+   - `simulate` takes the food's heat-up rate from the estimate's assumed checkpoint core,
+     and returns curves at 5 min resolution as minutes from the start.
+   - The `set_phase` service is dropped for now: the engine has no jump, and `skip_phase`
+     covers recovery.
+   - Notifications are English for now (§8): a persistent notification (optional) and the
+     chosen notify services, with a `tag` per kind so a new message replaces the old one.
+   - Dev environment: the project is no longer installed in editable mode. Home Assistant's
+     loader trips over the editable install's path hook in `custom_components`. Install
+     the dependencies only: `uv pip install --python .venv/bin/python -r pyproject.toml --extra test`.
 4. **M4 – Oven control:** `oven.py` with the entity roles, mode mapping, command order,
    script escape hatch, read-back and fallback. Tested against the Electrolux and against
    an ESPHome or `input_*` "fake oven". *Done when:* the oven follows P2–P7 on its own.

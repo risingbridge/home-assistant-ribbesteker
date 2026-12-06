@@ -1,0 +1,41 @@
+# A fake probe for trying Ribbesteker without a meat thermometer.
+# Put this file in <config>/packages/ and enable packages in configuration.yaml:
+#
+#   homeassistant:
+#     packages: !include_dir_named packages
+#
+# Then pick sensor.fake_probe as the probe when adding Ribbesteker, and move the
+# slider to play the meat. The oven is set by hand in M3, so there is no fake oven
+# control yet; input_number.fake_oven is only there to watch next to the target.
+input_number:
+  fake_probe:
+    name: Fake probe
+    min: 0
+    max: 110
+    step: 0.5
+    initial: 10
+    unit_of_measurement: "°C"
+    mode: slider
+  fake_oven:
+    name: Fake oven
+    min: 0
+    max: 250
+    step: 5
+    initial: 20
+    unit_of_measurement: "°C"
+    mode: slider
+
+template:
+  - sensor:
+      - name: Fake probe
+        unique_id: ribbesteker_fake_probe
+        device_class: temperature
+        state_class: measurement
+        unit_of_measurement: "°C"
+        state: "{{ states('input_number.fake_probe') }}"
+      - name: Fake oven temperature
+        unique_id: ribbesteker_fake_oven_temperature
+        device_class: temperature
+        state_class: measurement
+        unit_of_measurement: "°C"
+        state: "{{ states('input_number.fake_oven') }}"

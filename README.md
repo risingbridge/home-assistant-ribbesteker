@@ -9,10 +9,23 @@ See [PLAN.md](PLAN.md) for the design and milestones.
 
 ## Status
 
-Milestones 1 and 2 are done: the cooking logic in `custom_components/ribbesteker/core/`,
-which does not depend on Home Assistant, runs any recipe written as JSON. The NRK ribbe is
-the built-in recipe, in `custom_components/ribbesteker/recipes/`. The Home Assistant
-integration itself comes in milestone 3.
+Milestones 1–3 are built: the cooking logic in `custom_components/ribbesteker/core/`,
+which does not depend on Home Assistant, runs any recipe written as JSON (the NRK ribbe is
+the built-in one), and the Home Assistant integration follows a cook with a probe and
+tells you what to set the oven to. Automatic oven control comes in milestone 4.
+
+## Trying it in Home Assistant
+
+1. Copy or symlink `custom_components/ribbesteker` into your config's `custom_components/`
+   and restart Home Assistant.
+2. No probe at hand? Add `dashboards/fake_kitchen.yaml` as a package for a slider-driven
+   `sensor.fake_probe`.
+3. Settings → Devices & services → Add integration → Ribbesteker. Pick the probe and your
+   phone's notify service.
+4. Add `dashboards/ribbe.yaml` as a dashboard (the file says how).
+
+Automations can trigger on `sensor.ribbe_status` (idle, scheduled, preparing, cooking,
+attention, problem, resting, done, aborted) or on the `ribbesteker_step` event.
 
 ## Development
 
@@ -20,7 +33,7 @@ Needs [uv](https://docs.astral.sh/uv/) and Python 3.13 or newer.
 
 ```bash
 uv venv --python 3.14 .venv
-uv pip install --python .venv/bin/python -e ".[test]"
+uv pip install --python .venv/bin/python -r pyproject.toml --extra test
 .venv/bin/pytest
 ```
 
