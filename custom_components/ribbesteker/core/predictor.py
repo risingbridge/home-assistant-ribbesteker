@@ -1,4 +1,11 @@
-"""Probe tracking: staleness, probe-moved detection, rise rate and ETA."""
+"""Probe tracking: staleness, probe-moved detection, rise rate and ETA.
+
+Probes update at very different rates: an ESPHome probe can report every second, a
+cloud oven every 30 s or more. Readings are therefore stored in buckets of at most
+``Settings.probe_history_resolution`` (10 s). A bucket keeps its newest reading, and
+the lowest and highest value seen in it, so a short dip still breaks a "held at
+target" run even when it falls between two stored readings.
+"""
 
 from __future__ import annotations
 
@@ -21,8 +28,12 @@ class ProbeEvent(str, Enum):
 
 @dataclass(frozen=True)
 class Reading:
+    """One stored bucket: its newest reading, and the lowest and highest in it."""
+
     at: datetime
     temp: float
+    low: float
+    high: float
 
 
 class ProbeTracker:
@@ -31,6 +42,8 @@ class ProbeTracker:
     def __init__(self, settings: Settings) -> None:
         self._settings = settings
         self._readings: List[Reading] = []
+        # When the newest bucket started. Not stored: after a restore a new bucket starts.
+        self._bucket_start: Optional[datetime] = None
         # Readings from before this time are not used for the rate (probe moved).
         self._rate_since: Optional[datetime] = None
 
@@ -40,16 +53,38 @@ class ProbeTracker:
         """Add a reading. ``None`` means the sensor is unavailable."""
         if temp is None or math.isnan(temp):
             return []
-        events: List[ProbeEvent] = []
+        temp = float(temp)
         previous = self._readings[-1] if self._readings else None
         if previous is not None and at < previous.at:
             return []  # out of order, ignore
-        if previous is not None and previous.temp - temp > self._settings.probe_moved_drop:
+
+        events: List[ProbeEvent] = []
+        # Probe moved: a drop of more than probe_moved_drop below the highest value in
+        # the last probe_moved_window. A pulled probe cools gradually, so comparing
+        # only with the previous reading misses it on a fast probe.
+        since = at - self._settings.probe_moved_window
+        if self._rate_since is not None and self._rate_since > since:
+            since = self._rate_since
+        recent = [r.high for r in self._readings if r.at >= since]
+        if recent and max(recent) - temp > self._settings.probe_moved_drop:
             events.append(ProbeEvent.MOVED)
             self._rate_since = at
-        self._readings.append(Reading(at, float(temp)))
+
+        resolution = self._settings.probe_history_resolution
+        same_bucket = (
+            previous is not None
+            and self._bucket_start is not None
+            and at - self._bucket_start < resolution
+            and not events  # a move starts a new bucket
+        )
+        if same_bucket and previous is not None:
+            self._readings[-1] = Reading(at, temp, min(previous.low, temp), max(previous.high, temp))
+        else:
+            self._readings.append(Reading(at, temp, temp, temp))
+            self._bucket_start = at
         cutoff = at - HISTORY
-        self._readings = [r for r in self._readings if r.at >= cutoff]
+        if self._readings[0].at < cutoff:
+            self._readings = [r for r in self._readings if r.at >= cutoff]
         return events
 
     # ----- queries -----------------------------------------------------------
@@ -86,13 +121,14 @@ class ProbeTracker:
         Counts readings from ``since`` to ``until``. A run of readings breaks on a
         reading below the target, an implausible one, or a gap longer than the
         stale limit. Returns the time of the reading that completes the run.
+        Uses each bucket's lowest and highest value, so a dip inside a bucket counts.
         """
         run_start: Optional[datetime] = None
         last_at: Optional[datetime] = None
         for reading in self._readings:
             if reading.at < since or reading.at > until:
                 continue
-            ok = target <= reading.temp <= self._settings.probe_max_plausible
+            ok = target <= reading.low and reading.high <= self._settings.probe_max_plausible
             gap_ok = last_at is not None and reading.at - last_at <= self._settings.probe_stale_after
             if not ok:
                 run_start = None
@@ -167,18 +203,36 @@ class ProbeTracker:
     # ----- persistence -------------------------------------------------------
 
     def to_dict(self) -> Dict[str, Any]:
+        """Compact: times as seconds after ``base``, temperatures to 0.01 °C, and
+        low/high only when they differ from the newest value."""
+        base = self._readings[0].at if self._readings else None
+        readings: List[List[float]] = []
+        for r in self._readings:
+            item = [round((r.at - base).total_seconds(), 3), round(r.temp, 2)]
+            if r.low != r.temp or r.high != r.temp:
+                item += [round(r.low, 2), round(r.high, 2)]
+            readings.append(item)
         return {
-            "readings": [[r.at.isoformat(), r.temp] for r in self._readings],
+            "base": base.isoformat() if base else None,
+            "readings": readings,
             "rate_since": self._rate_since.isoformat() if self._rate_since else None,
         }
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any], settings: Settings) -> "ProbeTracker":
         tracker = cls(settings)
-        tracker._readings = [
-            Reading(datetime.fromisoformat(at), float(temp))
-            for at, temp in data.get("readings", [])
-        ]
+        base = datetime.fromisoformat(data["base"]) if data.get("base") else None
+        readings = []
+        for item in data.get("readings", []):
+            if base is not None:
+                at = base + timedelta(seconds=item[0])
+            else:  # the first format: ISO times
+                at = datetime.fromisoformat(item[0])
+            temp = float(item[1])
+            low = float(item[2]) if len(item) > 2 else temp
+            high = float(item[3]) if len(item) > 3 else temp
+            readings.append(Reading(at, temp, low, high))
+        tracker._readings = readings
         rate_since = data.get("rate_since")
         tracker._rate_since = datetime.fromisoformat(rate_since) if rate_since else None
         return tracker

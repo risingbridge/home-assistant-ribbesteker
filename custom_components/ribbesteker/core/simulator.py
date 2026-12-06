@@ -92,6 +92,9 @@ class SimUser:
     probe_moved_phase: Optional[str] = "slow"
     probe_dip: float = 15.0
     probe_dip_recovery: timedelta = timedelta(minutes=3)
+    # How long the probe is out in the air, cooling gradually to probe_dip below the
+    # core. 0 means the reading drops at once, then recovers.
+    probe_out_time: timedelta = timedelta(0)
 
 
 @dataclass
@@ -119,6 +122,19 @@ class SimResult:
     @property
     def oven_commands(self) -> List[Tuple[datetime, SetOven]]:
         return [(t, o) for t, o in self.outputs if isinstance(o, SetOven)]
+
+
+def probe_offset(user: SimUser, out_at: Optional[datetime], t: datetime) -> float:
+    """How far below the core the probe reads after it was pulled out at ``out_at``."""
+    if out_at is None or t < out_at:
+        return 0.0
+    since = t - out_at
+    if since < user.probe_out_time:
+        return user.probe_dip * (since / user.probe_out_time)
+    since -= user.probe_out_time
+    if since < user.probe_dip_recovery:
+        return user.probe_dip * (1 - since / user.probe_dip_recovery)
+    return 0.0
 
 
 def simulate(
@@ -167,7 +183,7 @@ def simulate(
                 result.finished_at = t
 
     food_in = start_time is None
-    probe_dip_until: Optional[datetime] = None
+    probe_out_at: Optional[datetime] = None
     grill_on_at: Optional[datetime] = None
     next_probe = begin
     t = begin
@@ -190,9 +206,7 @@ def simulate(
             reading: Optional[float] = None
             if not dropped:
                 reading = food.core + rng.gauss(0.0, probe_noise)
-                if probe_dip_until is not None and t < probe_dip_until:
-                    left = (probe_dip_until - t) / user.probe_dip_recovery
-                    reading -= user.probe_dip * left
+                reading -= probe_offset(user, probe_out_at, t)
             handle(t, engine.update_probe(t, reading))
         else:
             handle(t, engine.tick(t))
@@ -232,7 +246,7 @@ def simulate(
                 handle(t, engine.confirm(t))
         elif waited >= user.confirm_delay:
             if spec.id == user.probe_moved_phase:
-                probe_dip_until = t + user.probe_dip_recovery
+                probe_out_at = t
             handle(t, engine.confirm(t))
 
     return result

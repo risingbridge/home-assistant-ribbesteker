@@ -303,9 +303,24 @@ A cook that runs for 7 hours with an oven at 210 °C and a grill needs to handle
   The integration warns at start if it can read the oven's probe target and it is below
   97 °C. Some ovens also lock programs or temperatures while the probe is plugged in. This
   needs testing on your oven (see M3).
-- **Update rate:** cloud-based oven integrations can update the probe value only every
-  30 s to several minutes. ESPHome is close to real time. The stale limit and the rate
-  filter are configurable, and the engine never needs faster data than ~1 reading/min.
+- **Update rate: from 1 s to 30 s or more.** An ESPHome probe can report every second; the
+  oven's own probe through a cloud integration may report every 30 s or less often. The
+  engine handles both (tested in simulation at 1, 30 and 60 s):
+  - Readings are stored in 10 s buckets (`probe_history_resolution`). A bucket keeps its
+    newest value and the lowest and highest seen, so a short dip still counts. At 1 s the
+    stored cook state is about 20 KiB instead of 260 KiB.
+  - "Probe moved" is a drop of more than 8 °C below the highest reading in the last 60 s
+    (`probe_moved_window`), not between two readings. A pulled probe cools gradually,
+    which a 1 s probe would otherwise miss.
+  - The stale limit (default 5 min) and the rate window (20 min) fit both. A core-ended
+    phase needs its target held for 1 min: about 60 readings at 1 s, or 3 at 30 s.
+  - **For the HA layer (M3):** feed the engine on `state_changed` *and* `state_reported`.
+    Many integrations re-report an unchanged value without changing the state, and only
+    listening to changes would make a probe on a plateau look stale. Throttle the
+    integration's own entity updates (at most every 10–30 s, and at once on a phase or
+    status change), so a 1 s probe does not write every second to the recorder.
+  - A sensor that only publishes on change (e.g. MQTT with a delta filter) can still look
+    stale on a long plateau. The stale limit is an option for that case.
 - **Probe drops out (unavailable / stale > limit, default 5 min):** hold the current oven
   setpoint and warn. Time-based transitions run as normal. A phase that ends on the core
   (§9.1) only ends on fresh, plausible readings, so it waits for the probe or for its
@@ -391,10 +406,12 @@ for a real Christmas.
    - Reading the built-in recipe files blocks, so the HA layer must do it in an executor.
 3. **M3 – HA integration, manual oven:** config flow, entities (with `select.ribbe_recipe`,
    `select.ribbe_estimate` and `sensor.ribbe_status`), notifications, persistence, restart test. The recipe store
-   and the websocket API (§9), tested without a panel. **Also a test cook on the Electrolux
-   without control:** check the probe update rate, whether the oven stops on its own probe
-   target, and whether programs or temperatures can be changed with the probe in. A first
-   version of `dashboards/ribbe.yaml` as a sidebar dashboard. *Done when:* a cook can be
+   and the websocket API (§9), tested without a panel. A first version of
+   `dashboards/ribbe.yaml` as a sidebar dashboard. Developed against a "fake oven" of
+   `input_number` helpers and a simulated probe, since the real oven is not available now.
+   **When the oven is available:** a test cook without control, to check the probe update
+   rate, whether the oven stops on its own probe target, and whether temperatures can be
+   changed with the probe in. *Done when:* a cook can be
    followed with only a probe, the dashboard and a phone, and recipes can be saved,
    imported and exported through the websocket API.
 4. **M4 – Oven control:** `oven.py` with the entity roles, mode mapping, command order,
@@ -420,8 +437,8 @@ for a real Christmas.
 ## 7. Decisions
 | Question | Decision |
 |---|---|
-| Oven | Generic: the user picks the entities (or a script). First test target: Electrolux via HACS, then an ESPHome oven or fake oven |
-| Meat thermometer | Any `sensor` with a temperature. Tested with the oven's built-in probe and ESPHome |
+| Oven | Generic: the user picks the entities (or a script). The user's Electrolux (via HACS) can set the temperature and report the oven temperature and the probe temperature; that is assumed until it can be tested. Development uses a fake oven |
+| Meat thermometer | Any `sensor` with a temperature, from the oven's own probe or another one. Probes from real-time (1 s) to every 30 s or slower are supported (§4) |
 | Timing | Counted forward from the start time (the rib goes in), with an optional scheduled start |
 | Automation at the top end | The integration may take the oven to 210 °C. Grill is always manual |
 | Distribution | Personal use first. HACS later if it works well |
@@ -430,9 +447,10 @@ for a real Christmas.
 | Automations | `sensor.ribbe_status` with fixed state ids (idle, scheduled, preparing, cooking, attention, problem, resting, done, aborted) and an `urgent` attribute. `problem` beats `attention`, which beats the phase's own state |
 | Phase endings | By time (with core guards and checkpoints), by the user's confirm (with a deadline when the oven is on), or by the core reaching a target (with a required max time) |
 
-## 8. Still open (can be settled during M3)
-- What does the Electrolux HACS integration actually expose? Entity types for the
-  setpoint, program, start/stop, probe, and "remote control enabled".
+## 8. Still open (can be settled when the oven is available)
+- Assumed for now: the Electrolux can set the temperature and reports the oven
+  temperature and the probe temperature. Still to see: the entity types for these, and
+  whether it exposes the program, start/stop and "remote control enabled".
 - Does the Electrolux switch off when it reaches its own probe target, and can that be
   turned off?
 - Language in the UI and notifications: Norwegian only to begin with?

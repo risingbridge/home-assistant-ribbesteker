@@ -240,7 +240,12 @@ class Settings:
 
     # Probe handling.
     probe_stale_after: timedelta = timedelta(minutes=5)
+    # Probe moved: a drop of more than this below the highest reading in the window.
     probe_moved_drop: float = 8.0
+    probe_moved_window: timedelta = timedelta(seconds=60)
+    # Store at most one reading per this, so a probe that reports every second
+    # does not fill the stored state.
+    probe_history_resolution: timedelta = timedelta(seconds=10)
     probe_max_plausible: float = 105.0
     probe_above_oven_margin: float = 15.0
     rate_window: timedelta = timedelta(minutes=20)

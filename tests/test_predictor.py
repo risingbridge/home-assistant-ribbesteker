@@ -93,3 +93,70 @@ def test_roundtrip():
     copy = ProbeTracker.from_dict(tracker.to_dict(), Settings())
     assert copy.rate_per_hour(m(9)) == tracker.rate_per_hour(m(9))
     assert copy.last_reading == tracker.last_reading
+
+
+# ----- fast and slow probes -------------------------------------------------------
+
+
+def s(seconds: float) -> datetime:
+    return T0 + timedelta(seconds=seconds)
+
+
+def test_realtime_gradual_pull_is_detected_once():
+    tracker = ProbeTracker(Settings())
+    events = []
+    for i in range(120):  # steady at 70 °C, one reading a second
+        events += tracker.add(s(i), 70.0)
+    for i in range(120, 160):  # pulled out: cools 0.3 °C a second
+        events += tracker.add(s(i), 70.0 - 0.3 * (i - 119))
+    assert events == [ProbeEvent.MOVED]
+
+
+def test_realtime_noise_is_not_a_moved_probe():
+    import random
+
+    rng = random.Random(3)
+    tracker = ProbeTracker(Settings())
+    events = []
+    for i in range(3600):
+        events += tracker.add(s(i), 70.0 + rng.gauss(0, 0.5))
+    assert events == []
+
+
+def test_realtime_readings_are_stored_in_ten_second_buckets():
+    tracker = ProbeTracker(Settings())
+    for i in range(90 * 60):  # 90 min, one reading a second
+        tracker.add(s(i), 20.0 + i / 100)
+    stored = tracker.to_dict()["readings"]
+    assert len(stored) == 540
+    # The newest reading is always available exactly.
+    assert tracker.last_reading.at == s(90 * 60 - 1)
+    assert tracker.latest(s(90 * 60)) == pytest.approx(20.0 + (90 * 60 - 1) / 100)
+    # And the rate is still right: 0.01 °C a second = 36 °C an hour.
+    assert tracker.rate_per_hour(s(90 * 60)) == pytest.approx(36.0, rel=0.01)
+
+
+def test_dip_inside_a_bucket_breaks_a_hold():
+    tracker = ProbeTracker(Settings())
+    for i in range(0, 120):
+        temp = 55.0 if i == 35 else 57.0  # one low reading, inside a 10 s bucket
+        tracker.add(s(i), temp)
+    held = tracker.held_at_or_above(56.0, s(0), s(119), timedelta(minutes=1))
+    # Without the dip the run would complete at 60 s. It restarts after the dip's
+    # bucket (30–39 s), so it completes a minute after that.
+    assert held is not None and s(35 + 60) <= held <= s(119)
+
+
+@pytest.mark.parametrize("interval", [1, 30])
+def test_hold_works_for_fast_and_slow_probes(interval):
+    tracker = ProbeTracker(Settings())
+    for i in range(0, 300, interval):
+        tracker.add(s(i), 57.0)
+    held = tracker.held_at_or_above(56.0, s(0), s(299), timedelta(minutes=1))
+    assert held is not None and s(60) <= held <= s(70)
+
+
+def test_restore_of_old_two_value_readings():
+    data = {"readings": [[T0.isoformat(), 60.0]], "rate_since": None}
+    tracker = ProbeTracker.from_dict(data, Settings())
+    assert tracker.last_reading.low == tracker.last_reading.high == 60.0

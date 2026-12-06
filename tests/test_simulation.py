@@ -1,5 +1,6 @@
 """Whole cooks against the thermal model."""
 
+import json
 import math
 from datetime import datetime, timedelta, timezone
 
@@ -112,3 +113,60 @@ def test_roast_ends_on_core_target():
     core_at_rest = min(result.trace, key=lambda p: abs(p.at - starts["rest"])).core
     assert core_at_rest == pytest.approx(56.5, abs=1.0)
     assert not any(e.alert == Alert.CORE_TARGET_NOT_REACHED for e in result.events)
+
+
+# ----- fast and slow probes -----------------------------------------------------------
+
+
+def probe_rate(seconds: int):
+    """Simulation options for a probe that reports every ``seconds``."""
+    step = min(seconds, 10)
+    return dict(step=timedelta(seconds=step), probe_interval=timedelta(seconds=seconds))
+
+
+# The flip in a realistic way: the probe is out for 30 s and cools in the air.
+REALISTIC_FLIP = SimUser(probe_out_time=timedelta(seconds=30))
+
+
+@pytest.mark.parametrize(
+    "seconds, rib, slow_hours",
+    [
+        (30, "thin", 3.0),
+        (30, "normal", 4.0),
+        (30, "thick", 5.5),
+        (1, "normal", 4.0),
+    ],
+)
+def test_cook_with_fast_and_slow_probes(seconds, rib, slow_hours):
+    result = simulate(T0, rib=rib, user=REALISTIC_FLIP, **probe_rate(seconds))
+    state = result.engine.state
+    assert state.phase == DONE
+    assert abs(state.durations["slow"] - timedelta(hours=slow_hours)) <= timedelta(minutes=5)
+    raised = [e.alert for e in result.events if e.kind == EventKind.ALERT]
+    # The pulled probe is noticed once, and nothing else goes off.
+    assert raised == [Alert.PROBE_MOVED]
+    assert state.extensions.get("slow", timedelta(0)) == timedelta(0)
+
+
+def test_realtime_probe_keeps_the_stored_state_small():
+    result = simulate(T0, user=REALISTIC_FLIP, **probe_rate(1))
+    size = len(json.dumps(result.engine.to_dict()))
+    assert size < 40_000
+
+
+@pytest.mark.parametrize("seconds", [1, 30])
+def test_roast_with_fast_and_slow_probes(seconds):
+    recipe = parse_recipe(roast_recipe())
+    k = -math.log((120 - 56) / (120 - 5)) / 90
+    result = simulate(
+        T0,
+        recipe=recipe,
+        food_k=k,
+        start_core=5.0,
+        user=SimUser(grill_phase=None, probe_moved_phase=None),
+        **probe_rate(seconds),
+    )
+    starts = dict(result.engine.state.history)
+    assert result.engine.state.phase == DONE
+    roast_minutes = (starts["rest"] - starts["roast"]).total_seconds() / 60
+    assert 88 <= roast_minutes <= 95
