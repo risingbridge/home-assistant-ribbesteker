@@ -20,10 +20,31 @@ cook. Its Cook tab follows the cook live, with a chart and the step buttons. A d
 (`ribbesteker.dry_run`, or the Cook tab) runs a whole cook at 60× speed with a simulated
 probe, to try the steps, notifications and automations before the day.
 
+## Installing
+
+### With HACS
+
+[![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=risingbridge&repository=home-assistant-ribbesteker&category=integration)
+
+1. In HACS, open ⋮ → **Custom repositories**, add
+   `https://github.com/risingbridge/home-assistant-ribbesteker` with the type
+   **Integration** (or use the button above).
+2. Find **Ribbesteker** in HACS, download it, and restart Home Assistant.
+3. Settings → Devices & services → Add integration → Ribbesteker.
+
+Updates show up in HACS like those of any other integration. Restart Home Assistant after
+an update; the sidebar panel is only reloaded on a restart.
+
+Needs Home Assistant 2026.10 or later.
+
+### By hand
+
+Copy `custom_components/ribbesteker` into your config's `custom_components/` and restart
+Home Assistant.
+
 ## Trying it in Home Assistant
 
-1. Copy or symlink `custom_components/ribbesteker` into your config's `custom_components/`
-   and restart Home Assistant.
+1. Install it (above).
 2. No probe or oven at hand? Add `dashboards/fake_kitchen.yaml` as a package for a
    slider-driven `sensor.fake_probe` and a fake oven of helpers (the file says how to
    set them up).

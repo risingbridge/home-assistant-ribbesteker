@@ -5,13 +5,17 @@
     "frontend",
     "panel_custom"
   ],
-  "codeowners": [],
+  "codeowners": [
+    "@risingbridge"
+  ],
   "config_flow": true,
   "dependencies": [
     "http",
     "websocket_api"
   ],
+  "documentation": "https://github.com/risingbridge/home-assistant-ribbesteker",
   "iot_class": "calculated",
+  "issue_tracker": "https://github.com/risingbridge/home-assistant-ribbesteker/issues",
   "requirements": [],
   "single_config_entry": true,
   "version": "0.7.0"

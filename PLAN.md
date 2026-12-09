@@ -381,9 +381,11 @@ real cooks.
 
 ## 6. Milestones
 
-For personal use first: installed by copying `custom_components/ribbesteker` (or a
-symlink or git clone) into the HA config folder. No HACS packaging until it has worked
-for a real Christmas.
+Installed through HACS as a custom repository
+(https://github.com/risingbridge/home-assistant-ribbesteker), or by copying
+`custom_components/ribbesteker` into the HA config folder. Decided before a real cook, at
+the user's request: HACS is a convenient way to install and update it, not a claim that
+it has been tried on a real oven.
 
 1. **M1 – Engine (no HA): ✅ done.** `core/recipe.py`, `core/engine.py`,
    `core/predictor.py`, `core/simulator.py`, `scripts/simulate.py`, 61 tests. The
@@ -595,8 +597,11 @@ for a real Christmas.
    - **Manual probe (after M6): ✅** a number helper as the probe, readings asked for
      before the phase ends that use them, entered from the Cook tab, a service or a
      phone reply (§4).
-7. **Later (if it works well):** HACS packaging (`hacs.json`, release workflow, CI),
-   English translation in addition to Norwegian, P0 salting reminders, more built-in
+   - **HACS packaging: ✅** `hacs.json`, manifest links and code owner, GitHub workflows:
+     HACS and hassfest validation, the Python and panel tests (and that the committed
+     panel build is current), and a release on a `v*` tag that must match the manifest
+     version. GitHub (`github` remote) is the public copy; `origin` stays the main one.
+7. **Later (if it works well):** English translation in addition to Norwegian, P0 salting reminders, more built-in
    recipes, import and export services for automations and backups.
 
 ---
@@ -608,7 +613,7 @@ for a real Christmas.
 | Meat thermometer | **Required**: there is no mode without a probe. Any `sensor` with a temperature, from the oven's own probe or another one. Probes from real-time (1 s) to every 30 s or slower are supported (§4). A thermometer that is not connected works as a manual probe: a number helper set by hand (§4) |
 | Timing | Counted forward from the start time (the rib goes in), with an optional scheduled start |
 | Automation at the top end | The integration may take the oven to 210 °C. Grill is always manual |
-| Distribution | Personal use first. HACS later if it works well |
+| Distribution | HACS custom repository on GitHub (risingbridge/home-assistant-ribbesteker). Not in the HACS default list |
 | UI | Installation settings in the integration's Configure dialog. Recipes in a custom sidebar panel (§9), admin-only to begin with. The cook view is a dashboard first, and a Cook tab in the panel later |
 | Recipes | Data, not code: JSON with a versioned schema, built-in ones read-only, the user's own in HA storage, import and export as JSON files (§9). Texts in one language per recipe |
 | Automations | `sensor.ribbe_status` with fixed state ids (idle, scheduled, preparing, cooking, attention, problem, resting, done, aborted) and an `urgent` attribute. `problem` beats `attention`, which beats the phase's own state |
