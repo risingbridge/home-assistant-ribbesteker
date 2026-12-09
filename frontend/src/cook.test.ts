@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { CookState, TimelineEntry } from "./api";
-import { alertText, chartSpan, cookNow, countdown, mergeHistory, ovenSteps, stepNumber } from "./cook";
+import { alertText, chartSpan, cookNow, countdown, mergeHistory, ovenSteps, parseReading, stepNumber } from "./cook";
 
 const iso = (minutes: number) => new Date(Date.UTC(2026, 11, 24, 10, 0) + minutes * 60000).toISOString();
 
@@ -60,5 +60,20 @@ describe("alerts", () => {
   it("has a text for every alert, and a fallback", () => {
     expect(alertText("probe_stale")).toContain("core thermometer");
     expect(alertText("something_new")).toBe("something new");
+  });
+});
+
+describe("parseReading", () => {
+  it("reads a comma or a point, with or without the unit", () => {
+    expect(parseReading("61,5")).toBe(61.5);
+    expect(parseReading(" 61.5 °C ")).toBe(61.5);
+    expect(parseReading("70°")).toBe(70);
+    expect(parseReading("0")).toBe(0);
+  });
+  it("refuses what is not a core temperature", () => {
+    expect(parseReading("")).toBeNull();
+    expect(parseReading("hot")).toBeNull();
+    expect(parseReading("700")).toBeNull();
+    expect(parseReading("-3")).toBeNull();
   });
 });

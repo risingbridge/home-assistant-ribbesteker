@@ -16,6 +16,7 @@ import {
   mergeHistory,
   ovenSteps,
   stepNumber,
+  parseReading,
 } from "./cook";
 import { formatMinutes } from "./model";
 import { notice, shared, type Ask } from "./ui";
@@ -35,6 +36,7 @@ export class CookView extends LitElement {
   @state() private dry = { speed: 60, startIn: 0, autoConfirm: false, useOven: false };
   @state() private plan?: { key: string; minutes: number | null };
   @state() private tick = 0;
+  @state() private reading = "";
   private receivedAt = 0;
   private unsubscribe?: Promise<() => Promise<void>>;
   private timer?: number;
@@ -439,6 +441,7 @@ export class CookView extends LitElement {
             </div>`
           : nothing}
         ${this.renderTodo(cook)}
+        ${!finished && !cook.probe.reading_needed ? this.renderReading(cook, false) : nothing}
         ${cook.alerts.length
           ? html`<ul class="alerts">${cook.alerts.map((a) => html`<li>⚠ ${alertText(a)}</li>`)}</ul>`
           : nothing}
@@ -461,10 +464,16 @@ export class CookView extends LitElement {
   private renderTodo(cook: CookState) {
     const oven = cook.oven.pending;
     const action = cook.action;
-    if (!oven && !action) return nothing;
+    const reading = cook.probe.reading_needed;
+    if (!oven && !action && !reading) return nothing;
     return html`<div class="todo ${action?.urgent ? "urgent" : ""}" role="alert">
       ${oven ? html`<p>${oven.text}${cook.oven.failed ? html` <span class="muted">(${cook.oven.failed})</span>` : nothing}</p>` : nothing}
       ${action ? html`<p>${action.text}</p>` : nothing}
+      ${reading
+        ? html`<p>Read the core temperature and enter it.
+            ${cook.next_phase_at ? html`The end of this step (${this.time(cook.next_phase_at)}) uses it.` : nothing}</p>
+            ${this.renderReading(cook, true)}`
+        : nothing}
       <div class="row">
         ${oven
           ? html`<button class="primary" ?disabled=${this.busy} @click=${() => this.service("oven_set")}>Oven set</button>`
@@ -474,6 +483,25 @@ export class CookView extends LitElement {
           : nothing}
       </div>
     </div>`;
+  }
+
+  /** A manual probe: enter the core reading here. It sets the probe helper. */
+  private renderReading(cook: CookState, asked: boolean) {
+    if (!cook.probe.manual || !cook.probe.settable || cook.dry_run || !cook.active) return nothing;
+    const value = parseReading(this.reading);
+    const save = async () => {
+      if (value === null) return;
+      await this.service("record_core_temperature", { temperature: value }, `Core ${value} °C saved`);
+      this.reading = "";
+    };
+    return html`<form class="row reading" style="margin-top: ${asked ? "0" : "12px"}"
+        @submit=${(e: Event) => { e.preventDefault(); void save(); }}>
+      <label>Core reading
+        <input type="text" inputmode="decimal" placeholder="°C" size="6" .value=${this.reading}
+          ?disabled=${this.busy} @input=${(e: Event) => (this.reading = (e.target as HTMLInputElement).value)} />
+      </label>
+      <button class=${asked ? "primary" : ""} type="submit" ?disabled=${this.busy || value === null}>Save reading</button>
+    </form>`;
   }
 
   private renderStats(cook: CookState, now: number, finished: boolean) {

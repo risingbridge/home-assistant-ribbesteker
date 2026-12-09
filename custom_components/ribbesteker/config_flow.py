@@ -36,6 +36,8 @@ from .const import (
     CONF_OVEN_TEMPERATURE,
     CONF_PERSISTENT,
     CONF_PROBE,
+    CONF_PROBE_MANUAL,
+    SETTABLE_PROBE_DOMAINS,
     DEFAULT_NAME,
     DEFAULT_OPTIONS,
     DOMAIN,
@@ -84,7 +86,15 @@ def _entity(domains: list[str], **extra: Any) -> selector.EntitySelector:
 
 
 def _probe_selector() -> selector.EntitySelector:
-    return _entity(["sensor"], device_class=SensorDeviceClass.TEMPERATURE)
+    # A probe sensor, or a helper for readings entered by hand (a manual probe).
+    return selector.EntitySelector(
+        selector.EntitySelectorConfig(
+            filter=[
+                {"domain": "sensor", "device_class": SensorDeviceClass.TEMPERATURE},
+                {"domain": list(SETTABLE_PROBE_DOMAINS)},
+            ]
+        )
+    )
 
 
 def _optional(key: str, current: dict[str, Any]) -> vol.Optional:
@@ -108,6 +118,7 @@ class RibbestekerConfigFlow(ConfigFlow, domain=DOMAIN):
         if with_name:
             fields[vol.Required(CONF_NAME, default=d.get(CONF_NAME, DEFAULT_NAME))] = selector.TextSelector()
         fields[vol.Required(CONF_PROBE, default=d[CONF_PROBE]) if CONF_PROBE in d else vol.Required(CONF_PROBE)] = _probe_selector()
+        fields[vol.Optional(CONF_PROBE_MANUAL, default=d.get(CONF_PROBE_MANUAL, False))] = selector.BooleanSelector()
         fields[vol.Optional(CONF_NOTIFY, default=d.get(CONF_NOTIFY, []))] = _notify_selector(self.hass)
         fields[vol.Optional(CONF_PERSISTENT, default=d.get(CONF_PERSISTENT, True))] = selector.BooleanSelector()
         return vol.Schema(fields)

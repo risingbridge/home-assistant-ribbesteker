@@ -50,6 +50,7 @@ def _status_attributes(c: RibbeCoordinator) -> dict[str, Any]:
         "next_step_at": _iso(s.next_phase_at),
         "predicted_finish": _iso(s.predicted_finish),
         "dry_run": c.dry_run is not None,
+        "reading_needed": s.reading_needed,
     }
 
 

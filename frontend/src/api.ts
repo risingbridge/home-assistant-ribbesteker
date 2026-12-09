@@ -197,6 +197,8 @@ export interface CookState {
   expected_core: number | null;
   core_eta: string | null;
   alerts: string[];
+  /** The probe. ``manual``: readings are entered by hand; ``settable``: a helper we can set. */
+  probe: { entity: string; manual: boolean; settable: boolean; reading_needed: boolean };
   oven: {
     target: CookOven | null;
     pending: CookOven | null;

@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -54,7 +55,12 @@ from homeassistant.util.unit_conversion import TemperatureConverter
 from .const import (
     ACTION_DONE,
     ACTION_OVEN_SET,
+    ACTION_READING,
     CONF_PROBE,
+    CONF_PROBE_MANUAL,
+    READING_MAX,
+    READING_MIN,
+    SETTABLE_PROBE_DOMAINS,
     COOK_STORAGE_KEY,
     COOK_STORAGE_VERSION,
     DOMAIN,
@@ -72,7 +78,7 @@ from .core.recipe import OvenMode, Recipe
 from .core.recipe_schema import RecipeError
 from .core.simulator import FoodModel
 from .dry_run import AUTO_CONFIRM_AFTER, START_CORE, TICK_SECONDS, DryRun, food_k
-from .notifications import Notifier, oven_text
+from .notifications import Notifier, oven_text, reading_text
 from .oven import OvenConfig, OvenController
 from .recipe_store import RecipeStore
 
@@ -118,7 +124,10 @@ class RibbeCoordinator:
         self.hass = hass
         self.entry = entry
         self.recipes = recipes
-        self.settings = settings_from_options(entry.options)
+        self.settings = replace(
+            settings_from_options(entry.options),
+            probe_manual=bool(entry.data.get(CONF_PROBE_MANUAL, False)),
+        )
         self.probe_entity: str = entry.data[CONF_PROBE]
         self.engine = Engine(self.settings)
         self.notifier = Notifier(hass, entry.data)
@@ -174,7 +183,7 @@ class RibbeCoordinator:
         await self._async_restore()
         now = dt_util.utcnow()
         # Read the probe once, then catch up on whatever happened while HA was down.
-        outputs = self.engine.update_probe(now, probe_celsius(self.hass.states.get(self.probe_entity)))
+        outputs = self._read_probe_now(now)
         outputs += self.engine.tick(now)
         self._unsubs += [
             async_track_state_change_event(self.hass, self.probe_entity, self._on_probe_changed),
@@ -304,8 +313,21 @@ class RibbeCoordinator:
     # Inputs
     # ======================================================================
 
+    def _read_probe_now(self, now: datetime) -> list[Output]:
+        """Read the probe's current state, at startup or after a dry run.
+
+        Not with a manual probe: a helper's value is a reading only when it is entered,
+        and the value standing now may be hours old.
+        """
+        if self.settings.probe_manual:
+            return []
+        return self.engine.update_probe(now, probe_celsius(self.hass.states.get(self.probe_entity)))
+
     @callback
     def _on_probe_changed(self, event: HAEvent[EventStateChangedData]) -> None:
+        old = event.data["old_state"]
+        if self.settings.probe_manual and (old is None or old.state in (STATE_UNAVAILABLE, STATE_UNKNOWN)):
+            return  # a helper being restored at startup, not a reading entered
         self._probe_reading(event.data["new_state"])
 
     @callback
@@ -318,7 +340,32 @@ class RibbeCoordinator:
         if self.dry_run is not None:
             return  # the dry run has its own probe
         now = self.now()
+        was_needed = self.engine.state.reading_needed_since is not None
         self._handle(now, self.engine.update_probe(now, probe_celsius(state)))
+        if was_needed and self.engine.state.reading_needed_since is None:
+            self.notifier.reading_done()
+
+    @property
+    def probe_settable(self) -> bool:
+        """The probe is a helper whose value Ribbesteker can set (a manual probe)."""
+        return self.probe_entity.split(".", 1)[0] in SETTABLE_PROBE_DOMAINS
+
+    async def async_record_core(self, temperature: float) -> None:
+        """A hand reading of the core: set the probe helper, which reports it back."""
+        if not self.probe_settable:
+            raise ServiceValidationError(
+                f"The probe {self.probe_entity} is not a helper; it reports its own readings"
+            )
+        if self.dry_run is not None:
+            raise ServiceValidationError("A dry run has its own simulated probe")
+        if not READING_MIN <= temperature <= READING_MAX:
+            raise ServiceValidationError(
+                f"{temperature:g} °C is not a core temperature ({READING_MIN:g}–{READING_MAX:g} °C)"
+            )
+        domain = self.probe_entity.split(".", 1)[0]
+        await self.hass.services.async_call(
+            domain, "set_value", {"entity_id": self.probe_entity, "value": temperature}, blocking=True
+        )
 
     @callback
     def _on_wakeup(self, _: datetime) -> None:
@@ -755,7 +802,7 @@ class RibbeCoordinator:
         self.oven_verified = False
         self._apply_stored(run.saved)
         now = self.now()
-        self._handle(now, self.engine.update_probe(now, probe_celsius(self.hass.states.get(self.probe_entity))), important=True)
+        self._handle(now, self._read_probe_now(now), important=True)
 
     # ======================================================================
     # Notification actions (companion app)
@@ -773,6 +820,17 @@ class RibbeCoordinator:
             if action == ACTION_OVEN_SET:
                 if self.oven_pending is not None:
                     self.oven_set()
+            elif action == ACTION_READING:
+                reply = str(event.data.get("reply_text", "")).strip().replace(",", ".")
+                reply = reply.removesuffix("°C").removesuffix("°").strip()
+                try:
+                    temperature = float(reply)
+                except ValueError:
+                    _LOGGER.warning("Not a core temperature: %r", event.data.get("reply_text"))
+                    return
+                self.hass.async_create_task(
+                    self._async_record_from_phone(temperature), f"{DOMAIN} record reading"
+                )
             elif action.startswith(ACTION_DONE + ":"):
                 phase = action.removeprefix(ACTION_DONE + ":")
                 if self.engine.state.phase == phase and self.engine.state.action_pending:
@@ -781,6 +839,12 @@ class RibbeCoordinator:
                     _LOGGER.debug("Ignored a late notification action for %s", phase)
         except ServiceValidationError as err:
             _LOGGER.debug("Notification action %s ignored: %s", action, err)
+
+    async def _async_record_from_phone(self, temperature: float) -> None:
+        try:
+            await self.async_record_core(temperature)
+        except ServiceValidationError as err:
+            _LOGGER.warning("Could not record the core temperature: %s", err)
 
     # ======================================================================
     # Values for entities
@@ -795,4 +859,7 @@ class RibbeCoordinator:
         action = self.snapshot.pending_action
         if action is not None:
             parts.append(action.text)
+        if self.snapshot.reading_needed:
+            spec_name = self.snapshot.phase_name
+            parts.append(reading_text(spec_name, self.snapshot.next_phase_at))
         return " ".join(parts) or None

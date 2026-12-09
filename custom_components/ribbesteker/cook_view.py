@@ -78,6 +78,12 @@ def cook_state(c: RibbeCoordinator) -> dict[str, Any]:
         "expected_core": round(s.expected_core, 1) if s.expected_core is not None else None,
         "core_eta": _iso(s.core_eta),
         "alerts": c.alerts,
+        "probe": {
+            "entity": c.probe_entity,
+            "manual": c.settings.probe_manual,
+            "settable": c.probe_settable,
+            "reading_needed": s.reading_needed,
+        },
         "oven": {
             "target": _oven(s.oven),
             "pending": _oven(c.oven_pending),

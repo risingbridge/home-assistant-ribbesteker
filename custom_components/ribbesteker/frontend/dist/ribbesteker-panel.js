@@ -35,7 +35,7 @@ const vt = (t) => new rt(typeof t == "string" ? t : t + "", void 0, De), q = (t,
   for (const i of e.cssRules) s += i.cssText;
   return vt(s);
 })(t) : t;
-const { is: yt, defineProperty: xt, getOwnPropertyDescriptor: _t, getOwnPropertyNames: wt, getOwnPropertySymbols: kt, getPrototypeOf: At } = Object, Ee = globalThis, Fe = Ee.trustedTypes, St = Fe ? Fe.emptyScript : "", Et = Ee.reactiveElementPolyfillSupport, ue = (t, e) => t, Ae = { toAttribute(t, e) {
+const { is: yt, defineProperty: xt, getOwnPropertyDescriptor: _t, getOwnPropertyNames: wt, getOwnPropertySymbols: kt, getPrototypeOf: At } = Object, Ce = globalThis, Fe = Ce.trustedTypes, St = Fe ? Fe.emptyScript : "", Ct = Ce.reactiveElementPolyfillSupport, ue = (t, e) => t, Ae = { toAttribute(t, e) {
   switch (e) {
     case Boolean:
       t = t ? St : null;
@@ -64,7 +64,7 @@ const { is: yt, defineProperty: xt, getOwnPropertyDescriptor: _t, getOwnProperty
   }
   return s;
 } }, Re = (t, e) => !yt(t, e), We = { attribute: !0, type: String, converter: Ae, reflect: !1, useDefault: !1, hasChanged: Re };
-Symbol.metadata ??= /* @__PURE__ */ Symbol("metadata"), Ee.litPropertyMetadata ??= /* @__PURE__ */ new WeakMap();
+Symbol.metadata ??= /* @__PURE__ */ Symbol("metadata"), Ce.litPropertyMetadata ??= /* @__PURE__ */ new WeakMap();
 let se = class extends HTMLElement {
   static addInitializer(e) {
     this._$Ei(), (this.l ??= []).push(e);
@@ -246,8 +246,8 @@ let se = class extends HTMLElement {
   firstUpdated(e) {
   }
 };
-se.elementStyles = [], se.shadowRootOptions = { mode: "open" }, se[ue("elementProperties")] = /* @__PURE__ */ new Map(), se[ue("finalized")] = /* @__PURE__ */ new Map(), Et?.({ ReactiveElement: se }), (Ee.reactiveElementVersions ??= []).push("2.1.2");
-const Le = globalThis, Ve = (t) => t, Se = Le.trustedTypes, Je = Se ? Se.createPolicy("lit-html", { createHTML: (t) => t }) : void 0, at = "$lit$", z = `lit$${Math.random().toFixed(9).slice(2)}$`, ot = "?" + z, Ct = `<${ot}>`, Z = document, fe = () => Z.createComment(""), be = (t) => t === null || typeof t != "object" && typeof t != "function", Me = Array.isArray, Tt = (t) => Me(t) || typeof t?.[Symbol.iterator] == "function", Te = `[ 	
+se.elementStyles = [], se.shadowRootOptions = { mode: "open" }, se[ue("elementProperties")] = /* @__PURE__ */ new Map(), se[ue("finalized")] = /* @__PURE__ */ new Map(), Ct?.({ ReactiveElement: se }), (Ce.reactiveElementVersions ??= []).push("2.1.2");
+const Le = globalThis, Ve = (t) => t, Se = Le.trustedTypes, Je = Se ? Se.createPolicy("lit-html", { createHTML: (t) => t }) : void 0, at = "$lit$", z = `lit$${Math.random().toFixed(9).slice(2)}$`, ot = "?" + z, Et = `<${ot}>`, Z = document, fe = () => Z.createComment(""), be = (t) => t === null || typeof t != "object" && typeof t != "function", Me = Array.isArray, Tt = (t) => Me(t) || typeof t?.[Symbol.iterator] == "function", Te = `[ 	
 \f\r]`, ce = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, Ke = /-->/g, Ze = />/g, J = RegExp(`>|${Te}(?:([^\\s"'>=/]+)(${Te}*=${Te}*(?:[^ 	
 \f\r"'\`<>=]|("|')|))|$)`, "g"), qe = /'/g, Ye = /"/g, lt = /^(?:script|style|textarea|title)$/i, dt = (t) => (e, ...s) => ({ _$litType$: t, strings: e, values: s }), o = dt(1), D = dt(2), ne = /* @__PURE__ */ Symbol.for("lit-noChange"), l = /* @__PURE__ */ Symbol.for("lit-nothing"), Xe = /* @__PURE__ */ new WeakMap(), K = Z.createTreeWalker(Z, 129);
 function ct(t, e) {
@@ -262,7 +262,7 @@ const Nt = (t, e) => {
     let u, f, m = -1, y = 0;
     for (; y < c.length && (a.lastIndex = y, f = a.exec(c), f !== null); ) y = a.lastIndex, a === ce ? f[1] === "!--" ? a = Ke : f[1] !== void 0 ? a = Ze : f[2] !== void 0 ? (lt.test(f[2]) && (n = RegExp("</" + f[2], "g")), a = J) : f[3] !== void 0 && (a = J) : a === J ? f[0] === ">" ? (a = n ?? ce, m = -1) : f[1] === void 0 ? m = -2 : (m = a.lastIndex - f[2].length, u = f[1], a = f[3] === void 0 ? J : f[3] === '"' ? Ye : qe) : a === Ye || a === qe ? a = J : a === Ke || a === Ze ? a = ce : (a = J, n = void 0);
     const _ = a === J && t[d + 1].startsWith("/>") ? " " : "";
-    r += a === ce ? c + Ct : m >= 0 ? (i.push(u), c.slice(0, m) + at + c.slice(m) + z + _) : c + z + (m === -2 ? d : _);
+    r += a === ce ? c + Et : m >= 0 ? (i.push(u), c.slice(0, m) + at + c.slice(m) + z + _) : c + z + (m === -2 ? d : _);
   }
   return [ct(t, r + (t[s] || "<?>") + (e === 2 ? "</svg>" : e === 3 ? "</math>" : "")), i];
 };
@@ -280,7 +280,7 @@ class $e {
       if (n.nodeType === 1) {
         if (n.hasAttributes()) for (const m of n.getAttributeNames()) if (m.endsWith(at)) {
           const y = f[a++], _ = n.getAttribute(m).split(z), k = /([.?@])?(.*)/.exec(y);
-          c.push({ type: 1, index: r, name: k[2], strings: _, ctor: k[1] === "." ? Pt : k[1] === "?" ? Dt : k[1] === "@" ? Rt : Ce }), n.removeAttribute(m);
+          c.push({ type: 1, index: r, name: k[2], strings: _, ctor: k[1] === "." ? Pt : k[1] === "?" ? Dt : k[1] === "@" ? Rt : Ee }), n.removeAttribute(m);
         } else m.startsWith(z) && (c.push({ type: 6, index: r }), n.removeAttribute(m));
         if (lt.test(n.tagName)) {
           const m = n.textContent.split(z), y = m.length - 1;
@@ -396,7 +396,7 @@ class ve {
     this._$AM === void 0 && (this._$Cv = e, this._$AP?.(e));
   }
 }
-class Ce {
+class Ee {
   get tagName() {
     return this.element.tagName;
   }
@@ -421,7 +421,7 @@ class Ce {
     e === l ? this.element.removeAttribute(this.name) : this.element.setAttribute(this.name, e ?? "");
   }
 }
-class Pt extends Ce {
+class Pt extends Ee {
   constructor() {
     super(...arguments), this.type = 3;
   }
@@ -429,7 +429,7 @@ class Pt extends Ce {
     this.element[this.name] = e === l ? void 0 : e;
   }
 }
-class Dt extends Ce {
+class Dt extends Ee {
   constructor() {
     super(...arguments), this.type = 4;
   }
@@ -437,7 +437,7 @@ class Dt extends Ce {
     this.element.toggleAttribute(this.name, !!e && e !== l);
   }
 }
-class Rt extends Ce {
+class Rt extends Ee {
   constructor(e, s, i, n, r) {
     super(e, s, i, n, r), this.type = 5;
   }
@@ -619,14 +619,20 @@ function Zt(t) {
   const e = t.timeline.findIndex((s) => s.status === "current");
   return e < 0 ? null : [e + 1, t.timeline.length];
 }
-const qt = "ribbesteker-recipe", Yt = 1, et = 210;
+function qt(t) {
+  const e = t.trim().replace(",", ".").replace(/\s*°?\s*C?$/i, "");
+  if (e === "") return null;
+  const s = Number(e);
+  return !Number.isFinite(s) || s < 0 || s > 120 ? null : s;
+}
+const Yt = "ribbesteker-recipe", Xt = 1, et = 210;
 function ge(t) {
   return JSON.parse(JSON.stringify(t));
 }
-function Xt(t = "my_recipe") {
+function Gt(t = "my_recipe") {
   return {
-    format: qt,
-    schema_version: Yt,
+    format: Yt,
+    schema_version: Xt,
     id: t,
     name: "My recipe",
     language: "en",
@@ -689,11 +695,11 @@ function st(t, e) {
   }
   return s;
 }
-function Gt(t) {
+function Qt(t) {
   const e = t.oven ?? "keep";
   return e === "keep" || e === "off" ? e : "heat";
 }
-function Qt(t, e) {
+function es(t, e) {
   const s = ge(t);
   if (e === "heat") {
     const i = s.oven;
@@ -705,10 +711,10 @@ function Qt(t, e) {
 function Ne(t) {
   return t.before_start !== void 0;
 }
-function es(t) {
+function ts(t) {
   return { id: me("phase", t), name: "New phase", oven: "keep", duration_minutes: 30 };
 }
-function ts(t, e, s) {
+function ss(t, e, s) {
   const i = e + s;
   if (e < 0 || e >= t.length || i < 0 || i >= t.length) return t;
   const n = t.slice();
@@ -774,7 +780,7 @@ function _e(t) {
 function it(t) {
   return t === void 0 || t === "keep" ? "keep" : t === "off" ? "off" : `${t.temp} °C ${t.mode === "fan" ? "fan" : "top and bottom"}`;
 }
-function ss(t, e) {
+function is(t, e) {
   if (!t) return "Recipe";
   const s = ut(t), i = [];
   for (let n = 0; n < s.length; n++) {
@@ -1029,18 +1035,18 @@ function H(t, e, s, i = {}) {
     </span>
   </label>`;
 }
-function E(t, e, s) {
+function C(t, e, s) {
   t.dispatchEvent(new CustomEvent(e, { detail: s, bubbles: !0, composed: !0 }));
 }
 function w(t, e, s = !1) {
-  E(t, "rs-notice", { text: e, error: s });
+  C(t, "rs-notice", { text: e, error: s });
 }
 function bt(t, e) {
   const s = new Blob([JSON.stringify(e, null, 2) + `
 `], { type: "application/json" }), i = URL.createObjectURL(s), n = document.createElement("a");
   n.href = i, n.download = t, document.body.appendChild(n), n.click(), n.remove(), setTimeout(() => URL.revokeObjectURL(i), 1e3);
 }
-function is(t = ".json,application/json") {
+function ns(t = ".json,application/json") {
   return new Promise((e) => {
     const s = document.createElement("input");
     s.type = "file", s.accept = t, s.addEventListener("change", async () => {
@@ -1062,15 +1068,15 @@ function B(t, e = 20) {
     <path fill="currentColor" d=${t}></path>
   </svg>`;
 }
-var ns = Object.defineProperty, rs = Object.getOwnPropertyDescriptor, C = (t, e, s, i) => {
-  for (var n = i > 1 ? void 0 : i ? rs(e, s) : e, r = t.length - 1, a; r >= 0; r--)
+var rs = Object.defineProperty, as = Object.getOwnPropertyDescriptor, E = (t, e, s, i) => {
+  for (var n = i > 1 ? void 0 : i ? as(e, s) : e, r = t.length - 1, a; r >= 0; r--)
     (a = t[r]) && (n = (i ? a(e, s, n) : a(n)) || n);
-  return i && n && ns(e, s, n), n;
+  return i && n && rs(e, s, n), n;
 };
-const as = [30, 60, 120, 300];
+const os = [30, 60, 120, 300];
 let A = class extends O {
   constructor() {
-    super(...arguments), this.narrow = !1, this.history = [], this.busy = !1, this.showDryRun = !1, this.dry = { speed: 60, startIn: 0, autoConfirm: !1, useOven: !1 }, this.tick = 0, this.receivedAt = 0;
+    super(...arguments), this.narrow = !1, this.history = [], this.busy = !1, this.showDryRun = !1, this.dry = { speed: 60, startIn: 0, autoConfirm: !1, useOven: !1 }, this.tick = 0, this.reading = "", this.receivedAt = 0;
   }
   connectedCallback() {
     super.connectedCallback(), this.timer = window.setInterval(() => this.tick += 1, 1e3), this.hass && this.subscribe();
@@ -1181,7 +1187,7 @@ let A = class extends O {
             </label>` : l}
         <label class="field">
           The food goes in at
-          <input type="datetime-local" .value=${os(e.start_time)} ?disabled=${this.busy}
+          <input type="datetime-local" .value=${ls(e.start_time)} ?disabled=${this.busy}
             @change=${(r) => {
       const a = r.target.value;
       this.run(() => te.select(this.hass, { start_time: a ? new Date(a).toISOString() : null }));
@@ -1217,7 +1223,7 @@ let A = class extends O {
         <label class="field">
           Speed
           <select @change=${(i) => s({ speed: Number(i.target.value) })}>
-            ${as.map((i) => o`<option value=${i} ?selected=${i === e.speed}>${i}× (7 h in ${ie(420 / i)})</option>`)}
+            ${os.map((i) => o`<option value=${i} ?selected=${i === e.speed}>${i}× (7 h in ${ie(420 / i)})</option>`)}
           </select>
         </label>
         <label class="field">
@@ -1266,6 +1272,7 @@ let A = class extends O {
               ${t.awaiting_confirm ? o`when you confirm` : o`in ${Qe(Date.parse(t.next_phase_at) - s)} (${this.time(t.next_phase_at)})`}
             </div>` : l}
         ${this.renderTodo(t)}
+        ${!e && !t.probe.reading_needed ? this.renderReading(t, !1) : l}
         ${t.alerts.length ? o`<ul class="alerts">${t.alerts.map((n) => o`<li>⚠ ${Bt(n)}</li>`)}</ul>` : l}
         ${e ? o`<div class="row" style="margin-top: 16px">
               <button class="primary big" ?disabled=${this.busy}
@@ -1281,15 +1288,35 @@ let A = class extends O {
     `;
   }
   renderTodo(t) {
-    const e = t.oven.pending, s = t.action;
-    return !e && !s ? l : o`<div class="todo ${s?.urgent ? "urgent" : ""}" role="alert">
+    const e = t.oven.pending, s = t.action, i = t.probe.reading_needed;
+    return !e && !s && !i ? l : o`<div class="todo ${s?.urgent ? "urgent" : ""}" role="alert">
       ${e ? o`<p>${e.text}${t.oven.failed ? o` <span class="muted">(${t.oven.failed})</span>` : l}</p>` : l}
       ${s ? o`<p>${s.text}</p>` : l}
+      ${i ? o`<p>Read the core temperature and enter it.
+            ${t.next_phase_at ? o`The end of this step (${this.time(t.next_phase_at)}) uses it.` : l}</p>
+            ${this.renderReading(t, !0)}` : l}
       <div class="row">
         ${e ? o`<button class="primary" ?disabled=${this.busy} @click=${() => this.service("oven_set")}>Oven set</button>` : l}
         ${s && !e ? o`<button class="primary" ?disabled=${this.busy} @click=${() => this.service("confirm_step")}>Done</button>` : l}
       </div>
     </div>`;
+  }
+  /** A manual probe: enter the core reading here. It sets the probe helper. */
+  renderReading(t, e) {
+    if (!t.probe.manual || !t.probe.settable || t.dry_run || !t.active) return l;
+    const s = qt(this.reading), i = async () => {
+      s !== null && (await this.service("record_core_temperature", { temperature: s }, `Core ${s} °C saved`), this.reading = "");
+    };
+    return o`<form class="row reading" style="margin-top: ${e ? "0" : "12px"}"
+        @submit=${(n) => {
+      n.preventDefault(), i();
+    }}>
+      <label>Core reading
+        <input type="text" inputmode="decimal" placeholder="°C" size="6" .value=${this.reading}
+          ?disabled=${this.busy} @input=${(n) => this.reading = n.target.value} />
+      </label>
+      <button class=${e ? "primary" : ""} type="submit" ?disabled=${this.busy || s === null}>Save reading</button>
+    </form>`;
   }
   renderStats(t, e, s) {
     const i = (u, f, m = "") => o`<div class="stat"><div class="label">${u}</div><div class="value">${f}</div><div class="sub">${m}</div></div>`, n = (u) => u === null ? "—" : `${u.toFixed(1)} °C`, r = t.oven.target, a = t.dry_run ? t.dry_run.oven_temperature : t.oven.temperature;
@@ -1568,55 +1595,58 @@ A.styles = [
       }
     `
 ];
-C([
+E([
   $({ attribute: !1 })
 ], A.prototype, "hass", 2);
-C([
+E([
   $({ attribute: !1 })
 ], A.prototype, "ask", 2);
-C([
+E([
   $({ type: Boolean })
 ], A.prototype, "narrow", 2);
-C([
+E([
   b()
 ], A.prototype, "cook", 2);
-C([
+E([
   b()
 ], A.prototype, "history", 2);
-C([
+E([
   b()
 ], A.prototype, "busy", 2);
-C([
+E([
   b()
 ], A.prototype, "showDryRun", 2);
-C([
+E([
   b()
 ], A.prototype, "dry", 2);
-C([
+E([
   b()
 ], A.prototype, "plan", 2);
-C([
+E([
   b()
 ], A.prototype, "tick", 2);
-A = C([
+E([
+  b()
+], A.prototype, "reading", 2);
+A = E([
   ae("rs-cook-view")
 ], A);
-function os(t) {
+function ls(t) {
   if (!t) return "";
   const e = new Date(t), s = (i) => String(i).padStart(2, "0");
   return `${e.getFullYear()}-${s(e.getMonth() + 1)}-${s(e.getDate())}T${s(e.getHours())}:${s(e.getMinutes())}`;
 }
-var ls = Object.defineProperty, ds = Object.getOwnPropertyDescriptor, W = (t, e, s, i) => {
-  for (var n = i > 1 ? void 0 : i ? ds(e, s) : e, r = t.length - 1, a; r >= 0; r--)
+var ds = Object.defineProperty, cs = Object.getOwnPropertyDescriptor, W = (t, e, s, i) => {
+  for (var n = i > 1 ? void 0 : i ? cs(e, s) : e, r = t.length - 1, a; r >= 0; r--)
     (a = t[r]) && (n = (i ? a(e, s, n) : a(n)) || n);
-  return i && n && ls(e, s, n), n;
+  return i && n && ds(e, s, n), n;
 };
 let P = class extends O {
   constructor() {
     super(...arguments), this.index = 0, this.count = 1, this.issues = [], this.phaseIds = [], this.disabled = !1, this.expanded = !1, this.shown = /* @__PURE__ */ new Set();
   }
   change(t) {
-    E(this, "phase-change", { index: this.index, phase: t });
+    C(this, "phase-change", { index: this.index, phase: t });
   }
   set(t, e) {
     this.change(N(this.phase, t, e));
@@ -1635,7 +1665,7 @@ let P = class extends O {
     const i = this.expanded ? this.renderBody() : l, n = e.filter((r) => !this.shown.has(r.path));
     return o`<div class="card">
       <div class="head" @click=${() => {
-      this.expanded = !this.expanded, E(this, "phase-toggle", { index: this.index, expanded: this.expanded });
+      this.expanded = !this.expanded, C(this, "phase-toggle", { index: this.index, expanded: this.expanded });
     }}>
         <span class="chevron">${B(I.expand)}</span>
         <span class="number">${this.index + 1}.</span>
@@ -1650,11 +1680,11 @@ let P = class extends O {
         </span>
         ${this.disabled ? l : o`<span class="row" @click=${(r) => r.stopPropagation()}>
               <button class="icon" title="Move up" ?disabled=${this.index === 0}
-                @click=${() => E(this, "phase-move", { index: this.index, by: -1 })}>${B(I.up)}</button>
+                @click=${() => C(this, "phase-move", { index: this.index, by: -1 })}>${B(I.up)}</button>
               <button class="icon" title="Move down" ?disabled=${this.index === this.count - 1}
-                @click=${() => E(this, "phase-move", { index: this.index, by: 1 })}>${B(I.down)}</button>
+                @click=${() => C(this, "phase-move", { index: this.index, by: 1 })}>${B(I.down)}</button>
               <button class="icon" title="Remove"
-                @click=${() => E(this, "phase-remove", { index: this.index })}>${B(I.close)}</button>
+                @click=${() => C(this, "phase-remove", { index: this.index })}>${B(I.close)}</button>
             </span>`}
       </div>
       ${this.expanded ? o`<div class="body">
@@ -1709,9 +1739,9 @@ let P = class extends O {
       <div class="grid">
         ${pe(
       "Oven",
-      Gt(t),
+      Qt(t),
       [["keep", "Keep as it is"], ["off", "Off"], ["heat", "Heat"]],
-      (i) => this.change(Qt(t, i)),
+      (i) => this.change(es(t, i)),
       { issues: this.at("oven"), disabled: e }
     )}
         ${typeof t.oven == "object" ? o`
@@ -2082,12 +2112,12 @@ W([
 P = W([
   ae("rs-phase-form")
 ], P);
-var cs = Object.defineProperty, hs = Object.getOwnPropertyDescriptor, Y = (t, e, s, i) => {
-  for (var n = i > 1 ? void 0 : i ? hs(e, s) : e, r = t.length - 1, a; r >= 0; r--)
+var hs = Object.defineProperty, ps = Object.getOwnPropertyDescriptor, Y = (t, e, s, i) => {
+  for (var n = i > 1 ? void 0 : i ? ps(e, s) : e, r = t.length - 1, a; r >= 0; r--)
     (a = t[r]) && (n = (i ? a(e, s, n) : a(n)) || n);
-  return i && n && cs(e, s, n), n;
+  return i && n && hs(e, s, n), n;
 };
-const ps = 600;
+const us = 600;
 let L = class extends O {
   constructor() {
     super(...arguments), this.valid = !1, this.runs = [], this.selected = "", this.running = !1, this.generation = 0, this.lastRun = "";
@@ -2103,7 +2133,7 @@ let L = class extends O {
     const t = JSON.stringify(this.recipe);
     t !== this.lastRun && (this.timer = window.setTimeout(() => {
       this.run(t);
-    }, ps));
+    }, us));
   }
   async run(t) {
     const e = ++this.generation;
@@ -2255,12 +2285,12 @@ Y([
 L = Y([
   ae("rs-recipe-preview")
 ], L);
-var us = Object.defineProperty, ms = Object.getOwnPropertyDescriptor, x = (t, e, s, i) => {
-  for (var n = i > 1 ? void 0 : i ? ms(e, s) : e, r = t.length - 1, a; r >= 0; r--)
+var ms = Object.defineProperty, fs = Object.getOwnPropertyDescriptor, x = (t, e, s, i) => {
+  for (var n = i > 1 ? void 0 : i ? fs(e, s) : e, r = t.length - 1, a; r >= 0; r--)
     (a = t[r]) && (n = (i ? a(e, s, n) : a(n)) || n);
-  return i && n && us(e, s, n), n;
+  return i && n && ms(e, s, n), n;
 };
-const fs = 250;
+const bs = 250;
 let g = class extends O {
   constructor() {
     super(...arguments), this.recipeId = null, this.narrow = !1, this.saved = "", this.isNew = !1, this.builtin = !1, this.inUse = !1, this.issues = [], this.validated = !1, this.tab = "form", this.jsonText = "", this.busy = !1, this.expanded = /* @__PURE__ */ new Set(), this.idFollowsName = !1, this.taken = [], this.validateRun = 0;
@@ -2277,7 +2307,7 @@ let g = class extends O {
         const { recipe: t, builtin: e, in_use: s } = await S.get(this.hass, this.recipeId);
         this.builtin = e, this.inUse = s, this.isNew = !1, this.open(t, he(t));
       } else {
-        const t = Xt(me("my_recipe", this.taken));
+        const t = Gt(me("my_recipe", this.taken));
         this.isNew = !0, this.idFollowsName = !0, this.open(t, "");
       }
     } catch (t) {
@@ -2306,7 +2336,7 @@ let g = class extends O {
   scheduleValidate() {
     window.clearTimeout(this.validateTimer), this.validateTimer = window.setTimeout(() => {
       this.validate();
-    }, fs);
+    }, bs);
   }
   async validate() {
     if (!this.draft) return;
@@ -2328,7 +2358,7 @@ let g = class extends O {
       title: "Discard changes?",
       text: "The recipe has changes that are not saved.",
       choices: [{ label: "Discard", value: !0, kind: "danger" }]
-    }) || E(this, "close-editor");
+    }) || C(this, "close-editor");
   }
   async save() {
     const t = this.draft;
@@ -2364,7 +2394,7 @@ let g = class extends O {
     const t = this.draft;
     if (!t || this.readOnly) return;
     if (this.isNew) {
-      E(this, "close-editor");
+      C(this, "close-editor");
       return;
     }
     if (await this.ask({
@@ -2375,7 +2405,7 @@ The running cook has its own copy and is not affected.` : ""),
       choices: [{ label: "Delete", value: !0, kind: "danger" }]
     }))
       try {
-        await S.delete(this.hass, t.id), w(this, `Deleted ${t.name}`), E(this, "close-editor");
+        await S.delete(this.hass, t.id), w(this, `Deleted ${t.name}`), C(this, "close-editor");
       } catch (s) {
         w(this, R(s), !0);
       }
@@ -2393,7 +2423,7 @@ The running cook has its own copy and is not affected.` : ""),
   render() {
     if (this.loadError)
       return o`<div class="card error">Could not open the recipe: ${this.loadError}
-        <div><button @click=${() => E(this, "close-editor")}>Back</button></div></div>`;
+        <div><button @click=${() => C(this, "close-editor")}>Back</button></div></div>`;
     const t = this.draft;
     if (!t) return o`<div class="muted">Loading…</div>`;
     const e = this.readOnly;
@@ -2432,7 +2462,7 @@ The running cook has its own copy and is not affected.` : ""),
     return this.jsonError ? o`<div class="status error">The JSON does not parse: ${this.jsonError}</div>` : this.validated ? this.issues.length ? o`<div class="card issues">
       <b>${this.issues.length} ${this.issues.length === 1 ? "thing" : "things"} to fix before saving</b>
       <ul>
-        ${this.issues.map((t) => o`<li><b>${ss(t.path, this.draft)}</b>: ${t.message}</li>`)}
+        ${this.issues.map((t) => o`<li><b>${is(t.path, this.draft)}</b>: ${t.message}</li>`)}
       </ul>
     </div>` : o`<div class="status ok">✓ The recipe is valid.</div>` : o`<div class="status muted">Checking…</div>`;
   }
@@ -2519,7 +2549,7 @@ The running cook has its own copy and is not affected.` : ""),
       }}
           @phase-move=${(d) => {
         const { index: c, by: u } = d.detail;
-        this.setPhases(ts(t.phases, c, u));
+        this.setPhases(ss(t.phases, c, u));
         const f = new Set(this.expanded), m = f.has(c), y = f.has(c + u);
         f.delete(c), f.delete(c + u), m && f.add(c + u), y && f.add(c), this.expanded = f;
       }}
@@ -2528,7 +2558,7 @@ The running cook has its own copy and is not affected.` : ""),
     )}
       ${e ? l : o`<button @click=${() => {
       const r = t.phases.slice(), a = Math.max(0, r.length - 1);
-      r.splice(a, 0, es(n)), this.setPhases(r), this.expanded = /* @__PURE__ */ new Set([a]);
+      r.splice(a, 0, ts(n)), this.setPhases(r), this.expanded = /* @__PURE__ */ new Set([a]);
     }}>Add phase</button>`}
     `;
   }
@@ -2703,10 +2733,10 @@ x([
 g = x([
   ae("rs-recipe-editor")
 ], g);
-var bs = Object.defineProperty, $s = Object.getOwnPropertyDescriptor, le = (t, e, s, i) => {
-  for (var n = i > 1 ? void 0 : i ? $s(e, s) : e, r = t.length - 1, a; r >= 0; r--)
+var $s = Object.defineProperty, vs = Object.getOwnPropertyDescriptor, le = (t, e, s, i) => {
+  for (var n = i > 1 ? void 0 : i ? vs(e, s) : e, r = t.length - 1, a; r >= 0; r--)
     (a = t[r]) && (n = (i ? a(e, s, n) : a(n)) || n);
-  return i && n && bs(e, s, n), n;
+  return i && n && $s(e, s, n), n;
 };
 let F = class extends O {
   constructor() {
@@ -2723,7 +2753,7 @@ let F = class extends O {
     }
   }
   open(t) {
-    E(this, "open-recipe", { id: t });
+    C(this, "open-recipe", { id: t });
   }
   async run(t) {
     this.busy = !0;
@@ -2759,7 +2789,7 @@ The running cook has its own copy and is not affected.` : ""),
     });
   }
   async import() {
-    const t = await is();
+    const t = await ns();
     if (!t) return;
     const e = ft(t.text);
     if ("error" in e) {
@@ -2882,10 +2912,10 @@ le([
 F = le([
   ae("rs-recipe-list")
 ], F);
-var vs = Object.defineProperty, gs = Object.getOwnPropertyDescriptor, X = (t, e, s, i) => {
-  for (var n = i > 1 ? void 0 : i ? gs(e, s) : e, r = t.length - 1, a; r >= 0; r--)
+var gs = Object.defineProperty, ys = Object.getOwnPropertyDescriptor, X = (t, e, s, i) => {
+  for (var n = i > 1 ? void 0 : i ? ys(e, s) : e, r = t.length - 1, a; r >= 0; r--)
     (a = t[r]) && (n = (i ? a(e, s, n) : a(n)) || n);
-  return i && n && vs(e, s, n), n;
+  return i && n && gs(e, s, n), n;
 };
 let M = class extends O {
   constructor() {
@@ -2908,7 +2938,7 @@ let M = class extends O {
   render() {
     return this.hass ? o`
       <header>
-        ${this.narrow ? o`<button class="icon" title="Menu" @click=${() => E(this, "hass-toggle-menu")}>
+        ${this.narrow ? o`<button class="icon" title="Menu" @click=${() => C(this, "hass-toggle-menu")}>
               ${B(I.menu, 24)}
             </button>` : l}
         <span class="title">Ribbesteker</span>

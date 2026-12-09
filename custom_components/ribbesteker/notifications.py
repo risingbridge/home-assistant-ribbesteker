@@ -12,8 +12,9 @@ from typing import Any, Mapping
 
 from homeassistant.components import persistent_notification
 from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
 
-from .const import ACTION_DONE, ACTION_OVEN_SET, CONF_NOTIFY, CONF_PERSISTENT, DOMAIN
+from .const import ACTION_DONE, ACTION_OVEN_SET, ACTION_READING, CONF_NOTIFY, CONF_PERSISTENT, DOMAIN
 from .core.engine import Alert, Event, EventKind, SetOven
 from .core.recipe import OvenMode, Recipe, Settings
 
@@ -23,7 +24,8 @@ TAG_ACTION = f"{DOMAIN}_action"
 TAG_OVEN = f"{DOMAIN}_oven"
 TAG_CHECKPOINT = f"{DOMAIN}_checkpoint"
 TAG_DONE = f"{DOMAIN}_done"
-ALL_TAGS = (TAG_ACTION, TAG_OVEN, TAG_CHECKPOINT, TAG_DONE) + tuple(
+TAG_READING = f"{DOMAIN}_reading"
+ALL_TAGS = (TAG_ACTION, TAG_OVEN, TAG_CHECKPOINT, TAG_DONE, TAG_READING) + tuple(
     f"{DOMAIN}_alert_{alert.value}" for alert in Alert
 )
 MOBILE_APP = "mobile_app_"
@@ -49,6 +51,12 @@ def _minutes_text(minutes: float) -> str:
     if hours:
         return f"{hours} h"
     return f"{rest} min"
+
+
+def reading_text(phase: str, at: Any) -> str:
+    """Asks for a hand reading of the core (a manual probe)."""
+    when = f" at {dt_util.as_local(at).strftime('%H:%M')}" if at is not None else ""
+    return f"Read the core temperature and enter it. The end of {phase}{when} uses it."
 
 
 def _core(value: Any) -> str:
@@ -101,6 +109,13 @@ class Notifier:
         ]
         self._persistent: bool = data.get(CONF_PERSISTENT, True)
         self.prefix = ""  # "Dry run: " during a dry run
+        self._reading_out = False  # a "Core temperature" request is showing
+
+    def reading_done(self) -> None:
+        """Clear the request for a hand reading, if one is showing."""
+        if self._reading_out:
+            self._reading_out = False
+            self.dismiss(TAG_READING)
 
     def oven(self, command: SetOven, recipe: Recipe | None) -> None:
         self.send(_title(recipe, "Oven"), oven_text(command), TAG_OVEN, OVEN_SET_BUTTON)
@@ -128,6 +143,16 @@ class Notifier:
                 )
             case EventKind.ACTION_CONFIRMED:
                 self.dismiss(TAG_ACTION)
+            case EventKind.PHASE_ENTERED:
+                self.reading_done()  # a request is for one phase end
+            case EventKind.READING_NEEDED:
+                self._reading_out = True
+                self.send(
+                    _title(recipe, "Core temperature"),
+                    reading_text(phase, data.get("at")),
+                    TAG_READING,
+                    READING_BUTTON,
+                )
             case EventKind.ALERT:
                 tag = f"{DOMAIN}_alert_{event.alert.value if event.alert else 'unknown'}"
                 self.send(_title(recipe, "Problem"), alert_text(event, recipe, settings), tag)
@@ -194,6 +219,15 @@ class Notifier:
 
 
 OVEN_SET_BUTTON = [{"action": ACTION_OVEN_SET, "title": "Oven set"}]
+READING_BUTTON = [
+    {
+        "action": ACTION_READING,
+        "title": "Enter reading",
+        "behavior": "textInput",
+        "textInputButtonTitle": "Save",
+        "textInputPlaceholder": "°C",
+    }
+]
 
 
 def _done(phase: str) -> list[dict[str, str]]:

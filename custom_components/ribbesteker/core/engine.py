@@ -80,6 +80,8 @@ class EventKind(str, Enum):
     ALERT_CLEARED = "alert_cleared"
     FINISHED = "finished"
     ABORTED = "aborted"
+    # Manual probe: enter a core reading, the phase end uses it (data: "at", the end).
+    READING_NEEDED = "reading_needed"
 
 
 class Status(str, Enum):
@@ -155,6 +157,8 @@ class Snapshot:
     extensions: Dict[str, timedelta]
     alerts: FrozenSet[Alert]
     timeline: Tuple[TimelineEntry, ...]
+    # Manual probe: a reading has been asked for and not entered yet.
+    reading_needed: bool = False
 
 
 def _td_map_out(values: Dict[str, timedelta]) -> Dict[str, float]:
@@ -195,6 +199,10 @@ class CookState:
     last_oven: Optional[SetOven] = None
     alerts: Set[Alert] = field(default_factory=set)
     history: List[Tuple[str, datetime]] = field(default_factory=list)
+    # Manual probe: the phase end the reading request was handled for, and when a
+    # reading was asked for (None once one is entered).
+    reading_checked_for: Optional[datetime] = None
+    reading_needed_since: Optional[datetime] = None
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -220,6 +228,8 @@ class CookState:
             ),
             "alerts": sorted(a.value for a in self.alerts),
             "history": [[p, at.isoformat()] for p, at in self.history],
+            "reading_checked_for": _dt_out(self.reading_checked_for),
+            "reading_needed_since": _dt_out(self.reading_needed_since),
         }
 
     @classmethod
@@ -246,6 +256,8 @@ class CookState:
             ),
             alerts={Alert(a) for a in data.get("alerts", [])},
             history=[(p, datetime.fromisoformat(at)) for p, at in data.get("history", [])],
+            reading_checked_for=_dt_in(data.get("reading_checked_for")),
+            reading_needed_since=_dt_in(data.get("reading_needed_since")),
         )
 
 
@@ -447,8 +459,11 @@ class Engine:
             min_at = st.phase_started_at + spec.core_end.min_duration
             if min_at > now:
                 times.append(min_at)
+        due = self._reading_due()
+        if due is not None and due > now:
+            times.append(due)
         last = self._tracker.last_reading
-        if self._is_probe_phase() and last is not None:
+        if self._is_probe_phase() and last is not None and not self._settings.probe_manual:
             stale_at = last.at + self._settings.probe_stale_after + timedelta(seconds=1)
             if stale_at > now:
                 times.append(stale_at)
@@ -515,6 +530,8 @@ class Engine:
         spec = self._spec()
         if st.action_pending and spec is not None and spec.action is not None:
             return Status.ATTENTION, spec.action.urgent
+        if st.reading_needed_since is not None:
+            return Status.ATTENTION, False
         if st.phase == PLANNED:
             return Status.SCHEDULED, False
         if spec is not None and spec.before_start:
@@ -565,6 +582,7 @@ class Engine:
             extensions=dict(st.extensions),
             alerts=frozenset(st.alerts),
             timeline=tuple(timeline),
+            reading_needed=st.reading_needed_since is not None,
         )
 
     # ======================================================================
@@ -653,11 +671,13 @@ class Engine:
             except CookError as err:
                 # Keep what the catch-up above did: its outputs go with the error.
                 self._reminders(now, out)
+                self._reading_request(now, out)
                 self._update_alerts(now, out)
                 err.outputs = self._finalize(out)
                 raise
             self._advance(now, out)
         self._reminders(now, out)
+        self._reading_request(now, out)
         self._update_alerts(now, out)
         return self._finalize(out)
 
@@ -714,7 +734,7 @@ class Engine:
             return None
         started = st.phase_started_at
         held = self._tracker.held_at_or_above(
-            spec.core_end.target, started, now, self._settings.core_hold
+            spec.core_end.target, started, now, self._settings.hold
         )
         if held is None:
             return None
@@ -796,6 +816,8 @@ class Engine:
         st.action_pending = False
         st.action_since = None
         st.next_reminder_at = None
+        st.reading_checked_for = None
+        st.reading_needed_since = None
 
     def _enter(self, phase: str, at: datetime, out: List[Output]) -> None:
         st = self._state
@@ -927,6 +949,40 @@ class Engine:
         out.append(Event(EventKind.REMINDER, now, st.phase, action=spec.action.text))
         st.next_reminder_at = now + (spec.action.reminder or self._settings.default_reminder_interval)
 
+    def _reading_due(self) -> Optional[datetime]:
+        """Manual probe: when to ask for a reading, if the current phase end uses one.
+
+        Phases with a checkpoint, an exit guard or an exit warning read the core when
+        they end. Asked once per phase end: a new end (an extension) asks again.
+        """
+        st = self._state
+        if not self._settings.probe_manual or not self.is_active or not self._is_probe_phase():
+            return None
+        spec = self._spec()
+        end = st.phase_ends_at
+        if spec is None or end is None or st.reading_checked_for == end:
+            return None
+        if spec.checkpoint is None and spec.exit_guard is None and spec.exit_warning_core_below is None:
+            return None
+        return end - self._settings.manual_reading_lead
+
+    def _reading_request(self, now: datetime, out: List[Output]) -> None:
+        st = self._state
+        last = self._tracker.last_reading
+        if st.reading_needed_since is not None and last is not None and last.at >= st.reading_needed_since:
+            st.reading_needed_since = None
+        due = self._reading_due()
+        if due is None or now < due:
+            return
+        st.reading_checked_for = st.phase_ends_at
+        # A reading entered within the lead time already serves.
+        if last is not None and last.at >= now - self._settings.manual_reading_lead:
+            return
+        st.reading_needed_since = now
+        out.append(
+            Event(EventKind.READING_NEEDED, now, st.phase, data={"at": st.phase_ends_at})
+        )
+
     def _update_alerts(self, now: datetime, out: List[Output]) -> None:
         st = self._state
         s = self._settings
@@ -934,7 +990,9 @@ class Engine:
         if self.is_active and self._is_probe_phase():
             core = self._tracker.latest(now)
             if core is None:
-                active.add(Alert.PROBE_STALE)
+                # With a manual probe, gaps between readings are normal.
+                if not s.probe_manual:
+                    active.add(Alert.PROBE_STALE)
             else:
                 oven = (
                     st.last_oven.temp

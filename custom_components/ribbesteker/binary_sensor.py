@@ -27,7 +27,9 @@ class ActionRequired(RibbeEntity, BinarySensorEntity):
     def is_on(self) -> bool:
         c = self.coordinator
         return c.engine.is_active and (
-            c.oven_pending is not None or c.engine.state.action_pending
+            c.oven_pending is not None
+            or c.engine.state.action_pending
+            or c.engine.state.reading_needed_since is not None
         )
 
     @property

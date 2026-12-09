@@ -337,6 +337,21 @@ A cook that runs for 7 hours with an oven at 210 °C and a grill needs to handle
   setpoint and warn. Time-based transitions run as normal. A phase that ends on the core
   (§9.1) only ends on fresh, plausible readings, so it waits for the probe or for its
   `max_minutes`.
+- **Manual probe (a thermometer that is not connected):** the probe may be a number
+  helper (`input_number` or `number`) that the user sets by hand, with "I enter the
+  readings by hand" ticked in the setup (`probe_manual` in the entry data,
+  `Settings.probe_manual` in the engine). Then:
+  - Gaps between readings are normal: no stale alert, and a reading counts as the current
+    core for 30 min (`manual_fresh_for`) instead of the stale limit.
+  - Ten minutes before the end of a phase that reads the core (a checkpoint, an exit
+    guard or an exit warning), the engine asks for a reading (`READING_NEEDED`), unless
+    one was entered in the last ten minutes. The status is `attention` until a reading
+    comes in or the phase ends. A new end (an extension) asks again. Without a reading
+    the phase end behaves as with a stale probe (the checkpoint uses the estimate).
+  - A reading entered within 2 min of the previous one replaces it (a typo fixed), and
+    there is no "probe moved" check. One reading at the target ends a core-ended phase.
+  - Readings come in through the helper, from the `record_core_temperature` service, the
+    Cook tab's reading box, or a text reply on the phone notification.
 - **Probe moved:** a sudden fall of > 8 °C (expected at P4 when you flip the rib) means
   "probe moved". Reset the rate filter, and do not treat it as a real temperature fall.
 - **Plausibility:** core > oven temp + margin, or core > 105 °C → warn (the probe is
@@ -577,6 +592,9 @@ for a real Christmas.
    - **Dashboard:** a header with the step, the status, a countdown and the ready time
      (and a dry-run note); the action card holds the Oven set and Done buttons, so they
      only show when needed; alerts in words; a dry-run button.
+   - **Manual probe (after M6): ✅** a number helper as the probe, readings asked for
+     before the phase ends that use them, entered from the Cook tab, a service or a
+     phone reply (§4).
 7. **Later (if it works well):** HACS packaging (`hacs.json`, release workflow, CI),
    English translation in addition to Norwegian, P0 salting reminders, more built-in
    recipes, import and export services for automations and backups.
@@ -587,7 +605,7 @@ for a real Christmas.
 | Question | Decision |
 |---|---|
 | Oven | Optional: without a connected oven the integration runs in manual mode and tells you what to set. Generic: the user picks the entities (or a script). The user's Electrolux (via HACS) can set the temperature and report the oven temperature and the probe temperature; that is assumed until it can be tested. Development uses a fake oven |
-| Meat thermometer | **Required**: there is no mode without a probe. Any `sensor` with a temperature, from the oven's own probe or another one. Probes from real-time (1 s) to every 30 s or slower are supported (§4) |
+| Meat thermometer | **Required**: there is no mode without a probe. Any `sensor` with a temperature, from the oven's own probe or another one. Probes from real-time (1 s) to every 30 s or slower are supported (§4). A thermometer that is not connected works as a manual probe: a number helper set by hand (§4) |
 | Timing | Counted forward from the start time (the rib goes in), with an optional scheduled start |
 | Automation at the top end | The integration may take the oven to 210 °C. Grill is always manual |
 | Distribution | Personal use first. HACS later if it works well |

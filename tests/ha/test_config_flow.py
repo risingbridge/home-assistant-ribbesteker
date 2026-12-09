@@ -121,3 +121,20 @@ async def test_flow_with_a_script_and_reconfigure_back_to_manual(hass: HomeAssis
     assert result["type"] is FlowResultType.ABORT and result["reason"] == "reconfigure_successful"
     assert entry.data["oven_kind"] == "manual"
     assert "oven_script" not in entry.data
+
+
+async def test_a_number_helper_as_a_manual_probe(hass: HomeAssistant):
+    hass.states.async_set("input_number.core", "10", {"unit_of_measurement": "°C"})
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"name": "Ribbe", "probe_entity": "input_number.core", "probe_manual": True}
+    )
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"oven_kind": "manual"})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"]["probe_manual"] is True
+    await hass.async_block_till_done()
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    assert entry.runtime_data.settings.probe_manual
+    assert entry.runtime_data.probe_settable

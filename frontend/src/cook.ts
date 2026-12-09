@@ -98,3 +98,12 @@ export function stepNumber(state: CookState): [number, number] | null {
   const index = state.timeline.findIndex((t) => t.status === "current");
   return index < 0 ? null : [index + 1, state.timeline.length];
 }
+
+/** A hand-entered core reading: "61,5" or "61.5 °C" → 61.5. Null if it is not 0–120 °C. */
+export function parseReading(text: string): number | null {
+  const cleaned = text.trim().replace(",", ".").replace(/\s*°?\s*C?$/i, "");
+  if (cleaned === "") return null;
+  const value = Number(cleaned);
+  if (!Number.isFinite(value) || value < 0 || value > 120) return null;
+  return value;
+}

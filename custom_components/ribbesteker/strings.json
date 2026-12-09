@@ -12,12 +12,14 @@
         "data": {
           "name": "Name",
           "probe_entity": "Core temperature probe",
+          "probe_manual": "I enter the readings by hand",
           "notify_services": "Notify services",
           "persistent_notification": "Also show notifications in Home Assistant"
         },
         "data_description": {
           "name": "Entity ids start with this, e.g. sensor.ribbe_status.",
-          "probe_entity": "The meat thermometer: the oven's own probe or an ESPHome probe. It may report every second or every 30 seconds.",
+          "probe_entity": "The meat thermometer: the oven's own probe or an ESPHome probe. It may report every second or every 30 seconds. Or a number helper (input_number) that you set by hand.",
+          "probe_manual": "For a thermometer that is not connected: you read it and enter the value in the helper. Gaps between readings are then normal, and you are asked for a reading before a step that uses one.",
           "notify_services": "For example mobile_app_my_phone."
         }
       },
@@ -25,8 +27,12 @@
         "title": "Ribbesteker",
         "data": {
           "probe_entity": "Core temperature probe",
+          "probe_manual": "I enter the readings by hand",
           "notify_services": "Notify services",
           "persistent_notification": "Also show notifications in Home Assistant"
+        },
+        "data_description": {
+          "probe_manual": "For a thermometer that is not connected: you read it and enter the value in the helper. Gaps between readings are then normal, and you are asked for a reading before a step that uses one."
         },
         "description": "The oven comes next."
       },
@@ -271,6 +277,16 @@
     "stop_dry_run": {
       "name": "Stop dry run",
       "description": "End the dry run and bring back the cook state from before it."
+    },
+    "record_core_temperature": {
+      "name": "Record core temperature",
+      "description": "Enter a core reading by hand. Sets the probe helper (input_number or number) to the value.",
+      "fields": {
+        "temperature": {
+          "name": "Temperature",
+          "description": "The core temperature in °C."
+        }
+      }
     }
   },
   "selector": {

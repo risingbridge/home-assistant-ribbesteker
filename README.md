@@ -29,6 +29,10 @@ probe, to try the steps, notifications and automations before the day.
    set them up).
 3. Settings → Devices & services → Add integration → Ribbesteker. Pick the probe, your
    phone's notify service, and the oven: manual, its entities, or a script.
+   A thermometer that is not connected works too: make a number helper
+   (`input_number`), pick it as the probe and tick "I enter the readings by hand". You
+   are asked for a reading ten minutes before a step that uses one, and enter it in the
+   Cook tab or as a reply to the phone notification.
 4. Add `dashboards/ribbe.yaml` as a dashboard (the file says how).
    To build your own, see [docs/dashboards.md](docs/dashboards.md): every entity,
    attribute and service, ready-made cards, and a complete kitchen dashboard.

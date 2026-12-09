@@ -23,6 +23,8 @@ PLATFORMS = [
 # Config entry data.
 CONF_NAME = "name"
 CONF_PROBE = "probe_entity"
+# The readings are entered by hand (a helper), so gaps between them are normal.
+CONF_PROBE_MANUAL = "probe_manual"
 CONF_NOTIFY = "notify_services"
 CONF_PERSISTENT = "persistent_notification"
 
@@ -80,6 +82,14 @@ SIGNAL_UPDATE = f"{DOMAIN}_update"
 # Notification actions in the companion app. Done carries the phase: "RIBBESTEKER_DONE:slow".
 ACTION_DONE = "RIBBESTEKER_DONE"
 ACTION_OVEN_SET = "RIBBESTEKER_OVEN_SET"
+# A text-input action: the reply is the core temperature.
+ACTION_READING = "RIBBESTEKER_READING"
+
+# Probe entity domains whose value Ribbesteker can set (a manual probe).
+SETTABLE_PROBE_DOMAINS = ("input_number", "number")
+# Range accepted for a hand-entered core reading.
+READING_MIN = 0.0
+READING_MAX = 120.0
 
 # The cook's core history for the panel chart: one reading a minute, 36 h at most.
 HISTORY_STEP = timedelta(minutes=1)

@@ -1,5 +1,5 @@
 """Services: start, confirm_step, oven_set, skip_phase, extend_phase, abort, reset,
-dry_run and stop_dry_run."""
+dry_run, stop_dry_run and record_core_temperature."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN
+from .const import DOMAIN, READING_MAX, READING_MIN
 from .data import get_coordinator
 from .dry_run import DEFAULT_SPEED, MAX_SPEED
 
@@ -22,6 +22,7 @@ SERVICE_ABORT = "abort"
 SERVICE_RESET = "reset"
 SERVICE_DRY_RUN = "dry_run"
 SERVICE_STOP_DRY_RUN = "stop_dry_run"
+SERVICE_RECORD_CORE = "record_core_temperature"
 
 START_SCHEMA = vol.Schema(
     {
@@ -40,6 +41,13 @@ DRY_RUN_SCHEMA = vol.Schema(
         vol.Optional("start_in", default=0): vol.All(vol.Coerce(float), vol.Range(min=0, max=600)),
         vol.Optional("auto_confirm", default=False): cv.boolean,
         vol.Optional("use_oven", default=False): cv.boolean,
+    }
+)
+RECORD_CORE_SCHEMA = vol.Schema(
+    {
+        vol.Required("temperature"): vol.All(
+            vol.Coerce(float), vol.Range(min=READING_MIN, max=READING_MAX)
+        )
     }
 )
 EXTEND_SCHEMA = vol.Schema(
@@ -80,6 +88,9 @@ def async_register_services(hass: HomeAssistant) -> None:
             use_oven=call.data["use_oven"],
         )
 
+    async def record_core(call: ServiceCall) -> None:
+        await get_coordinator(hass).async_record_core(call.data["temperature"])
+
     register = hass.services.async_register
     register(DOMAIN, SERVICE_START, start, schema=START_SCHEMA)
     register(DOMAIN, SERVICE_CONFIRM_STEP, simple("confirm"))
@@ -90,3 +101,4 @@ def async_register_services(hass: HomeAssistant) -> None:
     register(DOMAIN, SERVICE_RESET, simple("reset"))
     register(DOMAIN, SERVICE_DRY_RUN, dry_run, schema=DRY_RUN_SCHEMA)
     register(DOMAIN, SERVICE_STOP_DRY_RUN, simple("stop_dry_run"))
+    register(DOMAIN, SERVICE_RECORD_CORE, record_core, schema=RECORD_CORE_SCHEMA)

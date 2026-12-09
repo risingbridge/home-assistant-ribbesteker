@@ -59,6 +59,17 @@ class ProbeTracker:
             return []  # out of order, ignore
 
         events: List[ProbeEvent] = []
+        if self._settings.probe_manual:
+            # Hand-entered: no probe to move, and a quick second entry corrects the first.
+            # Counted from the first entry, so a stream of readings does not roll on.
+            window = self._settings.manual_correction_window
+            if previous is not None and self._bucket_start is not None and at - self._bucket_start < window:
+                self._readings[-1] = Reading(at, temp, temp, temp)
+            else:
+                self._readings.append(Reading(at, temp, temp, temp))
+                self._bucket_start = at
+            self._prune(at)
+            return events
         # Probe moved: a drop of more than probe_moved_drop below the highest value in
         # the last probe_moved_window. A pulled probe cools gradually, so comparing
         # only with the previous reading misses it on a fast probe.
@@ -82,10 +93,13 @@ class ProbeTracker:
         else:
             self._readings.append(Reading(at, temp, temp, temp))
             self._bucket_start = at
+        self._prune(at)
+        return events
+
+    def _prune(self, at: datetime) -> None:
         cutoff = at - HISTORY
         if self._readings[0].at < cutoff:
             self._readings = [r for r in self._readings if r.at >= cutoff]
-        return events
 
     # ----- queries -----------------------------------------------------------
 
@@ -95,7 +109,7 @@ class ProbeTracker:
 
     def is_stale(self, now: datetime) -> bool:
         last = self.last_reading
-        return last is None or now - last.at > self._settings.probe_stale_after
+        return last is None or now - last.at > self._settings.fresh_for
 
     def latest(self, now: datetime) -> Optional[float]:
         """The current core temperature, or None if there is no fresh reading."""
@@ -109,7 +123,7 @@ class ProbeTracker:
         for reading in self._readings:
             if best is None or abs(reading.at - at) < abs(best.at - at):
                 best = reading
-        if best is None or abs(best.at - at) > self._settings.probe_stale_after:
+        if best is None or abs(best.at - at) > self._settings.fresh_for:
             return None
         return best.temp
 
@@ -120,7 +134,7 @@ class ProbeTracker:
 
         Counts readings from ``since`` to ``until``. A run of readings breaks on a
         reading below the target, an implausible one, or a gap longer than the
-        stale limit. Returns the time of the reading that completes the run.
+        freshness limit. Returns the time of the reading that completes the run.
         Uses each bucket's lowest and highest value, so a dip inside a bucket counts.
         """
         run_start: Optional[datetime] = None
@@ -129,7 +143,7 @@ class ProbeTracker:
             if reading.at < since or reading.at > until:
                 continue
             ok = target <= reading.low and reading.high <= self._settings.probe_max_plausible
-            gap_ok = last_at is not None and reading.at - last_at <= self._settings.probe_stale_after
+            gap_ok = last_at is not None and reading.at - last_at <= self._settings.fresh_for
             if not ok:
                 run_start = None
             elif run_start is None or not gap_ok:
@@ -155,7 +169,7 @@ class ProbeTracker:
         """
         if self.is_stale(now):
             return None
-        since = now - self._settings.rate_window
+        since = now - self._settings.rate_span
         if self._rate_since is not None and self._rate_since > since:
             since = self._rate_since
         points = [r for r in self._readings if r.at >= since]

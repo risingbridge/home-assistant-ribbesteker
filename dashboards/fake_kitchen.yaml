@@ -15,6 +15,9 @@
 #   power:              input_boolean.fake_oven_power
 #   oven temperature:   sensor.fake_oven_temperature
 #
+# Or pick input_number.fake_probe itself as the probe, with "I enter the readings by
+# hand" ticked, to try a manual probe (readings typed in, PLAN.md §4).
+#
 # Move the probe slider to play the meat. The fake oven's temperature jumps to the
 # setpoint when it is on, so read-back always succeeds; change a helper by hand
 # within the read-back delay (60 s) to see what happens when the oven does not follow.

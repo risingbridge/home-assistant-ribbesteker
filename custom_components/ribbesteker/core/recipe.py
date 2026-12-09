@@ -255,6 +255,31 @@ class Settings:
     # Core temperature assumed at the start if the probe has no reading.
     default_start_core: float = 10.0
 
+    # Manual probe: the user reads a thermometer and enters the readings by hand
+    # (PLAN.md §4). Gaps between readings are normal then, not a problem.
+    probe_manual: bool = False
+    # How long a hand-entered reading counts as the current core temperature.
+    manual_fresh_for: timedelta = timedelta(minutes=30)
+    # Ask for a reading this long before a phase end that uses the core.
+    manual_reading_lead: timedelta = timedelta(minutes=10)
+    # A reading entered this soon after the previous one replaces it (a correction).
+    manual_correction_window: timedelta = timedelta(minutes=2)
+    manual_rate_window: timedelta = timedelta(minutes=60)
+
+    @property
+    def fresh_for(self) -> timedelta:
+        """How old a reading may be and still count."""
+        return self.manual_fresh_for if self.probe_manual else self.probe_stale_after
+
+    @property
+    def hold(self) -> timedelta:
+        """How long a core-ended phase's target must hold. One hand reading is enough."""
+        return timedelta(0) if self.probe_manual else self.core_hold
+
+    @property
+    def rate_span(self) -> timedelta:
+        return self.manual_rate_window if self.probe_manual else self.rate_window
+
     @property
     def oven_ceiling(self) -> float:
         return min(self.max_oven_temp, MAX_OVEN_TEMP)

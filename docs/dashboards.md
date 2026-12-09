@@ -44,7 +44,7 @@ which is what conditions and templates compare with; the UI shows it translated.
 | `scheduled` | A start time is set, nothing to do yet |
 | `preparing` | Before the food goes in: tempering, preheating |
 | `cooking` | The food is in, nothing to do |
-| `attention` | Your turn: an oven change or a step is waiting for you |
+| `attention` | Your turn: an oven change, a step, or (with a manual probe) a core reading is waiting for you |
 | `problem` | Something is wrong: probe, core behind, oven not following |
 | `resting` | The food is out and resting |
 | `done` | Ready to serve. Stays until the next cook or Reset |
@@ -64,6 +64,7 @@ Its attributes:
 | `next_step_at` | ISO time | When the next step starts (planned) |
 | `predicted_finish` | ISO time | When it is ready to serve |
 | `dry_run` | `false` | A dry run is on |
+| `reading_needed` | `false` | Manual probe: a core reading is asked for |
 
 ### The other entities
 
@@ -102,6 +103,7 @@ The buttons cover the everyday actions. Services give you more, for tap actions:
 | `ribbesteker.extend_phase` | Make the current step longer: `minutes` (negative shortens) |
 | `ribbesteker.skip_phase`, `abort`, `reset` | As the buttons |
 | `ribbesteker.dry_run`, `stop_dry_run` | Start or stop a dry run (see below) |
+| `ribbesteker.record_core_temperature` | Manual probe: enter a core reading, `temperature` in °C. It sets the probe helper |
 
 The `ribbesteker_step` event fires for every step, action, checkpoint and problem. It is
 for automations rather than dashboards.
@@ -181,6 +183,29 @@ short error, and changes nothing.
 The `visibility` key works on cards in **sections** dashboards and on most cards in
 other views. In older views, wrap the card in `type: conditional` instead (see the
 [problems card](#problems-in-words)).
+
+### Entering a reading (manual probe)
+
+With a manual probe, the probe is a number helper (here `input_number.core`) and you
+enter what the thermometer shows. Ten minutes before a step that uses the core ends,
+the status turns to `attention` and `reading_needed` is `true`. An entities card with
+the helper is all you need: changing its value is the reading.
+
+```yaml
+type: entities
+title: Core reading
+visibility:
+  - condition: state
+    entity: sensor.ribbe_status
+    state_not: [idle, done, aborted]
+entities:
+  - entity: input_number.core
+    name: The thermometer shows
+```
+
+Give the helper `mode: box` so you type the number rather than drag a slider. Entering
+the same value again counts as a new reading. A tap action can also call
+`ribbesteker.record_core_temperature` with `temperature`.
 
 ### Problems, in words
 
