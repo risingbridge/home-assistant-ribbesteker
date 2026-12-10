@@ -56,6 +56,7 @@ from .const import (
     ACTION_DONE,
     ACTION_OVEN_SET,
     ACTION_READING,
+    CONF_EXTRA_PROBES,
     CONF_PROBE,
     CONF_PROBE_MANUAL,
     READING_MAX,
@@ -74,6 +75,7 @@ from .const import (
     settings_from_options,
 )
 from .core.engine import CookError, Engine, Event, Output, SetOven, Snapshot, Status
+from .core.probes import ProbeGroup, ProbeStatus
 from .core.recipe import OvenMode, Recipe
 from .core.recipe_schema import RecipeError
 from .core.simulator import FoodModel
@@ -129,6 +131,13 @@ class RibbeCoordinator:
             probe_manual=bool(entry.data.get(CONF_PROBE_MANUAL, False)),
         )
         self.probe_entity: str = entry.data[CONF_PROBE]
+        # All probes, the main one first. With several, the group works out the core.
+        self.probe_entities: list[str] = list(
+            dict.fromkeys([self.probe_entity, *entry.data.get(CONF_EXTRA_PROBES, [])])
+        )
+        self.probes = ProbeGroup(self.settings, self.probe_entities)
+        self._probe_troubles: dict[str, ProbeStatus] = {}  # the ones the user was told about
+        self._probes_since = dt_util.utcnow()
         self.engine = Engine(self.settings)
         self.notifier = Notifier(hass, entry.data)
 
@@ -186,8 +195,8 @@ class RibbeCoordinator:
         outputs = self._read_probe_now(now)
         outputs += self.engine.tick(now)
         self._unsubs += [
-            async_track_state_change_event(self.hass, self.probe_entity, self._on_probe_changed),
-            async_track_state_report_event(self.hass, self.probe_entity, self._on_probe_reported),
+            async_track_state_change_event(self.hass, self.probe_entities, self._on_probe_changed),
+            async_track_state_report_event(self.hass, self.probe_entities, self._on_probe_reported),
             async_track_time_interval(self.hass, self._on_refresh, REFRESH_INTERVAL),
             self.recipes.async_add_listener(self._on_recipes_changed),
             self.hass.bus.async_listen("mobile_app_notification_action", self._on_notification_action),
@@ -247,6 +256,11 @@ class RibbeCoordinator:
             _LOGGER.exception("The stored cook could not be restored; starting idle")
             self.engine = Engine(self.settings)
             return
+        try:
+            self.probes.restore(data.get("probes", {}))
+        except (KeyError, ValueError, TypeError):
+            _LOGGER.exception("The stored probe readings could not be restored")
+            self.probes = ProbeGroup(self.settings, self.probe_entities)
         self.oven_pending = _oven_in(data.get("oven_pending"))
         oven = data.get("oven", {})
         self.oven_control_enabled = bool(oven.get("control", True))
@@ -267,6 +281,7 @@ class RibbeCoordinator:
             return self.dry_run.saved  # nothing of a dry run is saved
         return {
             "engine": self.engine.to_dict(),
+            "probes": self.probes.to_dict(),
             "oven_pending": _oven_out(self.oven_pending),
             "oven": {
                 "control": self.oven_control_enabled,
@@ -314,36 +329,100 @@ class RibbeCoordinator:
     # ======================================================================
 
     def _read_probe_now(self, now: datetime) -> list[Output]:
-        """Read the probe's current state, at startup or after a dry run.
+        """Read the probes' current state, at startup or after a dry run.
 
         Not with a manual probe: a helper's value is a reading only when it is entered,
         and the value standing now may be hours old.
         """
         if self.settings.probe_manual:
             return []
-        return self.engine.update_probe(now, probe_celsius(self.hass.states.get(self.probe_entity)))
+        # All of them before the engine hears of it: the first alone may not be the coldest.
+        core: float | None = None
+        for entity in self.probe_entities:
+            value = self._combine(now, entity, probe_celsius(self.hass.states.get(entity)))
+            core = value if value is not None else core
+        return self.engine.update_probe(now, core)
+
+    def _combine(self, now: datetime, entity: str, temp: float | None) -> float | None:
+        """One probe's reading → the core temperature, or None if it says nothing new."""
+        if len(self.probe_entities) == 1:
+            return temp
+        return self.probes.add(now, entity, temp, self.engine.probes_in_food)
 
     @callback
     def _on_probe_changed(self, event: HAEvent[EventStateChangedData]) -> None:
         old = event.data["old_state"]
         if self.settings.probe_manual and (old is None or old.state in (STATE_UNAVAILABLE, STATE_UNKNOWN)):
             return  # a helper being restored at startup, not a reading entered
-        self._probe_reading(event.data["new_state"])
+        self._probe_reading(event.data["entity_id"], event.data["new_state"])
 
     @callback
     def _on_probe_reported(self, event: HAEvent[EventStateReportedData]) -> None:
         # The probe wrote the same value again. It is still a fresh reading.
-        self._probe_reading(event.data["new_state"])
+        self._probe_reading(event.data["entity_id"], event.data["new_state"])
 
     @callback
-    def _probe_reading(self, state: State | None) -> None:
+    def _probe_reading(self, entity: str, state: State | None) -> None:
         if self.dry_run is not None:
             return  # the dry run has its own probe
         now = self.now()
         was_needed = self.engine.state.reading_needed_since is not None
-        self._handle(now, self.engine.update_probe(now, probe_celsius(state)))
+        core = self._combine(now, entity, probe_celsius(state))
+        self._handle(now, self.engine.update_probe(now, core))
         if was_needed and self.engine.state.reading_needed_since is None:
             self.notifier.reading_done()
+
+    def probe_list(self) -> list[dict[str, Any]]:
+        """Each probe's reading and status, when there are several."""
+        if len(self.probe_entities) == 1 or self.dry_run is not None:
+            return []
+        now = self.now()
+        coldest = self.probes.coldest(now)
+        result = []
+        for entity, status in self.probes.statuses(now).items():
+            temp = self.probes.reading(entity)
+            result.append(
+                {
+                    "entity": entity,
+                    "name": self._probe_name(entity),
+                    "temperature": round(temp, 1) if temp is not None else None,
+                    "status": status.value,
+                    "used": entity == coldest,
+                }
+            )
+        return result
+
+    def _probe_name(self, entity: str) -> str:
+        state = self.hass.states.get(entity)
+        return state.name if state is not None else entity
+
+    def _check_probes(self, now: datetime) -> None:
+        """Tell the user about a probe that is set aside while others carry on.
+
+        When none is left the engine warns, as with a single probe.
+        """
+        troubles: dict[str, ProbeStatus] = {}
+        if len(self.probe_entities) > 1 and self.dry_run is None and self.engine.probes_in_food:
+            statuses = self.probes.statuses(now)
+            if ProbeStatus.OK in statuses.values():
+                troubles = {e: s for e, s in statuses.items() if s != ProbeStatus.OK}
+                # After a restart the probes get a while to report.
+                if now - self._probes_since < self.settings.fresh_for:
+                    troubles = {
+                        e: s for e, s in troubles.items() if s != ProbeStatus.NO_READING
+                    }
+            else:
+                troubles = dict(self._probe_troubles)
+        for entity in self._probe_troubles.keys() - troubles.keys():
+            self.notifier.probe_back(entity)
+            self._fire({"type": "probe_back", "probe": entity})
+        for entity, status in troubles.items():
+            if self._probe_troubles.get(entity) != status:
+                self.notifier.probe_trouble(
+                    entity, self._probe_name(entity), status, self.engine.recipe
+                )
+                self._fire({"type": "probe_set_aside", "probe": entity, "reason": status.value})
+        self._probe_troubles = troubles
 
     @property
     def probe_settable(self) -> bool:
@@ -414,6 +493,7 @@ class RibbeCoordinator:
                 self.notifier.event(output, recipe, self.settings)
                 self._fire(self._event_data(output, recipe))
 
+        self._check_probes(now)
         status, urgent = self.engine.status()
         if self.oven_failed is not None and self.engine.is_active:
             status = Status.PROBLEM

@@ -294,6 +294,11 @@ class Engine:
     def is_active(self) -> bool:
         return self._state.phase not in (IDLE, DONE, ABORTED)
 
+    @property
+    def probes_in_food(self) -> bool:
+        """The cook is at a point where the probes are in the food."""
+        return self.is_active and self._is_probe_phase()
+
     # ======================================================================
     # Commands
     # ======================================================================

@@ -35,6 +35,7 @@ from .const import (
     CONF_OVEN_STOP,
     CONF_OVEN_TEMPERATURE,
     CONF_PERSISTENT,
+    CONF_EXTRA_PROBES,
     CONF_PROBE,
     CONF_PROBE_MANUAL,
     SETTABLE_PROBE_DOMAINS,
@@ -118,16 +119,33 @@ class RibbestekerConfigFlow(ConfigFlow, domain=DOMAIN):
         if with_name:
             fields[vol.Required(CONF_NAME, default=d.get(CONF_NAME, DEFAULT_NAME))] = selector.TextSelector()
         fields[vol.Required(CONF_PROBE, default=d[CONF_PROBE]) if CONF_PROBE in d else vol.Required(CONF_PROBE)] = _probe_selector()
+        fields[_optional(CONF_EXTRA_PROBES, d)] = selector.EntitySelector(
+            selector.EntitySelectorConfig(
+                domain="sensor", device_class=SensorDeviceClass.TEMPERATURE, multiple=True
+            )
+        )
         fields[vol.Optional(CONF_PROBE_MANUAL, default=d.get(CONF_PROBE_MANUAL, False))] = selector.BooleanSelector()
         fields[vol.Optional(CONF_NOTIFY, default=d.get(CONF_NOTIFY, []))] = _notify_selector(self.hass)
         fields[vol.Optional(CONF_PERSISTENT, default=d.get(CONF_PERSISTENT, True))] = selector.BooleanSelector()
         return vol.Schema(fields)
 
+    def _probe_errors(self, user_input: dict[str, Any]) -> dict[str, str]:
+        """Take over the first form, and say what is wrong with it."""
+        # A cleared field is left out of the input.
+        self._data.update({CONF_EXTRA_PROBES: [], **user_input})
+        if self._data.get(CONF_PROBE_MANUAL) and self._data[CONF_EXTRA_PROBES]:
+            return {CONF_EXTRA_PROBES: "manual_single"}
+        return {}
+
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
         if user_input is not None:
-            self._data.update(user_input)
-            return await self.async_step_oven()
-        return self.async_show_form(step_id="user", data_schema=self._probe_schema(True))
+            errors = self._probe_errors(user_input)
+            if not errors:
+                return await self.async_step_oven()
+        return self.async_show_form(
+            step_id="user", data_schema=self._probe_schema(True), errors=errors
+        )
 
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
@@ -135,10 +153,14 @@ class RibbestekerConfigFlow(ConfigFlow, domain=DOMAIN):
         """Change the probe, the notification targets or the oven."""
         if not self._data:
             self._data = dict(self._get_reconfigure_entry().data)
+        errors: dict[str, str] = {}
         if user_input is not None:
-            self._data.update(user_input)
-            return await self.async_step_oven()
-        return self.async_show_form(step_id="reconfigure", data_schema=self._probe_schema(False))
+            errors = self._probe_errors(user_input)
+            if not errors:
+                return await self.async_step_oven()
+        return self.async_show_form(
+            step_id="reconfigure", data_schema=self._probe_schema(False), errors=errors
+        )
 
     # ----- the oven -------------------------------------------------------------
 

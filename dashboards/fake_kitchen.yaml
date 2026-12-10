@@ -6,6 +6,7 @@
 #
 # Then add Ribbesteker with:
 #   probe:              sensor.fake_probe
+#   more probes:        sensor.fake_probe_2 (optional)
 #   oven control:       Entities of my oven
 #   setpoint:           input_number.fake_oven_setpoint
 #   program:            input_select.fake_oven_program
@@ -28,6 +29,14 @@ input_number:
     max: 110
     step: 0.5
     initial: 10
+    unit_of_measurement: "°C"
+    mode: slider
+  fake_probe_2:
+    name: Fake probe 2
+    min: 0
+    max: 110
+    step: 0.5
+    initial: 14
     unit_of_measurement: "°C"
     mode: slider
   fake_oven_setpoint:
@@ -59,6 +68,12 @@ template:
         state_class: measurement
         unit_of_measurement: "°C"
         state: "{{ states('input_number.fake_probe') }}"
+      - name: Fake probe 2
+        unique_id: ribbesteker_fake_probe_2
+        device_class: temperature
+        state_class: measurement
+        unit_of_measurement: "°C"
+        state: "{{ states('input_number.fake_probe_2') }}"
       - name: Fake oven temperature
         unique_id: ribbesteker_fake_oven_temperature
         device_class: temperature

@@ -94,6 +94,7 @@ custom_components/ribbesteker/
     recipe.py            # the recipe model (phases and their rules) and installation Settings
     engine.py            # state machine, timing, checkpoint adjustment, alerts, timeline, persistence
     predictor.py         # probe tracking: staleness, probe moved, rate (°C/h), ETA
+    probes.py            # several probes combined into one core temperature
     simulator.py         # oven + rib thermal model and a runner (tests, CLI, later the dry run)
     recipe_schema.py     # parse, validate, migrate and serialise recipe JSON (done in M2)
     builtin.py           # loads the built-in recipes
@@ -189,6 +190,7 @@ intervals) moves into the recipe (§9).
 | `sensor.ribbe_status` | enum | **The one to build automations on**: idle, scheduled, preparing, cooking, attention, problem, resting, done, aborted. See "The status sensor" below |
 | `sensor.ribbe_phase` | enum | Current phase (P0–P10), with attributes for the full timeline |
 | `sensor.ribbe_target_oven_temperature` | temp | What the oven should be set to now (attribute `mode`) |
+| `sensor.ribbe_core_temperature` | temp | The core. With several probes, the coldest trusted one; the `probes` attribute lists them |
 | `sensor.ribbe_expected_core_temperature` | temp | Where the core "should" be now, by the recipe curve |
 | `sensor.ribbe_core_rate` | °C/h | Measured rise rate (smoothed) |
 | `sensor.ribbe_next_step` | text | "Skin side up and bridge at 11:00" |
@@ -337,6 +339,22 @@ A cook that runs for 7 hours with an oven at 210 °C and a grill needs to handle
   setpoint and warn. Time-based transitions run as normal. A phase that ends on the core
   (§9.1) only ends on fresh, plausible readings, so it waits for the probe or for its
   `max_minutes`.
+- **Several probes (`core/probes.py`, `extra_probes` in the entry data):** all in the same
+  piece of meat, combined into one core temperature before the engine sees it.
+  - The core is the **coldest trusted probe, not an average**. The core is the coldest
+    spot and a badly placed probe reads too warm, so an average would end steps early. The
+    checkpoint table also assumes a probe in the thickest part.
+  - Set aside: no fresh reading; an implausible one; a drop of more than
+    `probe_moved_drop` while another probe is trusted (pulled out), until it is back
+    within 4 °C; and not rising (under 1 °C in 30 min, while the coldest other probe is
+    10 °C warmer and rose over 5 °C): a probe left on the counter. The last two are only
+    judged while the food is in the oven.
+  - When the coldest probe drops out, the core does not jump to the next one, which could
+    end a step. Its distance below the others is kept, scaled by how far they are from
+    100 °C, until it is back.
+  - One lost probe is a notification and a `ribbesteker_step` event (`probe_set_aside`,
+    `probe_back`), not a problem. With none left, the engine warns as with one probe.
+  - Not with a manual probe. With one probe nothing changes.
 - **Manual probe (a thermometer that is not connected):** the probe may be a number
   helper (`input_number` or `number`) that the user sets by hand, with "I enter the
   readings by hand" ticked in the setup (`probe_manual` in the entry data,
@@ -601,6 +619,7 @@ it has been tried on a real oven.
      HACS and hassfest validation, the Python and panel tests (and that the committed
      panel build is current), and a release on a `v*` tag that must match the manifest
      version. GitHub (`github` remote) is the public copy; `origin` stays the main one.
+   - **Several probes (0.8.0): ✅** the coldest trusted probe is the core (§4).
 7. **Later (if it works well):** English translation in addition to Norwegian, P0 salting reminders, more built-in
    recipes, import and export services for automations and backups.
 
@@ -610,7 +629,7 @@ it has been tried on a real oven.
 | Question | Decision |
 |---|---|
 | Oven | Optional: without a connected oven the integration runs in manual mode and tells you what to set. Generic: the user picks the entities (or a script). The user's Electrolux (via HACS) can set the temperature and report the oven temperature and the probe temperature; that is assumed until it can be tested. Development uses a fake oven |
-| Meat thermometer | **Required**: there is no mode without a probe. Any `sensor` with a temperature, from the oven's own probe or another one. Probes from real-time (1 s) to every 30 s or slower are supported (§4). A thermometer that is not connected works as a manual probe: a number helper set by hand (§4) |
+| Meat thermometer | **Required**: there is no mode without a probe. Any `sensor` with a temperature, from the oven's own probe or another one. Probes from real-time (1 s) to every 30 s or slower are supported (§4). Several probes in the same meat are combined, the coldest trusted one counting (§4). A thermometer that is not connected works as a manual probe: a number helper set by hand (§4) |
 | Timing | Counted forward from the start time (the rib goes in), with an optional scheduled start |
 | Automation at the top end | The integration may take the oven to 210 °C. Grill is always manual |
 | Distribution | HACS custom repository on GitHub (risingbridge/home-assistant-ribbesteker). Not in the HACS default list |

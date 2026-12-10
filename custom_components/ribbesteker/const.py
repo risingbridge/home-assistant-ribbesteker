@@ -23,6 +23,8 @@ PLATFORMS = [
 # Config entry data.
 CONF_NAME = "name"
 CONF_PROBE = "probe_entity"
+# More probes in the same piece of meat (core/probes.py).
+CONF_EXTRA_PROBES = "extra_probes"
 # The readings are entered by hand (a helper), so gaps between them are normal.
 CONF_PROBE_MANUAL = "probe_manual"
 CONF_NOTIFY = "notify_services"

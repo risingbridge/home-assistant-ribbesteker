@@ -83,6 +83,7 @@ def cook_state(c: RibbeCoordinator) -> dict[str, Any]:
             "manual": c.settings.probe_manual,
             "settable": c.probe_settable,
             "reading_needed": s.reading_needed,
+            "probes": c.probe_list(),
         },
         "oven": {
             "target": _oven(s.oven),

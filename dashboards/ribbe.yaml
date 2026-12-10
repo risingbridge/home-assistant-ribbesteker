@@ -3,9 +3,8 @@
 # scratch", title "Ribbe", icon mdi:pig-variant, "Show in sidebar". Open it, ⋮ → Edit
 # → ⋮ → Raw configuration editor, and paste this file.
 #
-# Replace sensor.probe with your core temperature probe and sensor.oven_temperature with
-# your oven's temperature sensor (or sensor.fake_probe and sensor.fake_oven_temperature
-# from fake_kitchen.yaml when testing). Without oven control, remove the
+# Replace sensor.oven_temperature with your oven's temperature sensor (or
+# sensor.fake_oven_temperature from fake_kitchen.yaml when testing). Without oven control, remove the
 # switch.ribbe_oven_control row.
 #
 # This dashboard needs no custom frontend. The Ribbesteker sidebar panel has a richer
@@ -101,7 +100,7 @@ views:
         entities:
           - entity: sensor.ribbe_status
             name: Status
-          - entity: sensor.probe
+          - entity: sensor.ribbe_core_temperature
             name: Core
           - entity: sensor.ribbe_expected_core_temperature
             name: Expected
@@ -121,7 +120,7 @@ views:
         title: Core against the recipe
         hours_to_show: 10
         entities:
-          - entity: sensor.probe
+          - entity: sensor.ribbe_core_temperature
             name: Core
           - entity: sensor.ribbe_expected_core_temperature
             name: Expected

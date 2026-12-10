@@ -23,10 +23,9 @@ they start with `ribbe_`, as in `sensor.ribbe_status`; that is what this guide u
 you called it "Juleribbe", it is `sensor.juleribbe_status`. To see yours: Settings →
 Devices & services → Ribbesteker → the device.
 
-**Your probe is your own sensor.** Ribbesteker reads the core temperature from the sensor
-you picked in the setup, and does not copy it into an entity of its own. In the examples
-it is `sensor.probe`; use yours. The same goes for your oven's own temperature sensor
-(`sensor.oven_temperature` here), if it has one.
+**The core is `sensor.ribbe_core_temperature`,** with one probe or several. Your oven's own
+temperature sensor, if it has one, is yours: it is `sensor.oven_temperature` in the
+examples.
 
 **Test as you build.** A dry run plays a whole cook in a few minutes, so you can watch
 every card change. See [Try it with a dry run](#try-it-with-a-dry-run).
@@ -74,6 +73,7 @@ Its attributes:
 | `sensor.ribbe_next_step` | What comes next, e.g. the next action text, or `Ready to serve` | |
 | `sensor.ribbe_next_step_at` | Timestamp of the next step | |
 | `sensor.ribbe_predicted_finish` | Timestamp: ready to serve | |
+| `sensor.ribbe_core_temperature` | The core (°C). With several probes, the coldest one that can be trusted | `probes`: with several, each one's `entity`, `name`, `temperature`, `status` (`ok`, `no_reading`, `implausible`, `moved`, `not_rising`) and `used` (the coldest) |
 | `sensor.ribbe_expected_core_temperature` | Where the core should be now, by the recipe (°C) | |
 | `sensor.ribbe_core_rate` | How fast the core rises (°C/h) | `core_target_eta`: when the core reaches this step's target |
 | `sensor.ribbe_target_oven_temperature` | What the oven should be set to (°C), empty when off | `mode` (`fan`, `conventional`, `off`), `control`, `last_error`, `oven_temperature` |
@@ -239,7 +239,7 @@ card:
 type: glance
 show_name: true
 entities:
-  - entity: sensor.probe
+  - entity: sensor.ribbe_core_temperature
     name: Core
   - entity: sensor.ribbe_expected_core_temperature
     name: Recipe
@@ -262,7 +262,7 @@ type: history-graph
 title: Core against the recipe
 hours_to_show: 10
 entities:
-  - entity: sensor.probe
+  - entity: sensor.ribbe_core_temperature
     name: Core
   - entity: sensor.ribbe_expected_core_temperature
     name: Recipe
@@ -370,7 +370,7 @@ For a real light in the kitchen, use the **Status light for Ribbesteker** bluepr
 
 A sections view for a kitchen tablet: the status and "your turn" on top, numbers and the
 chart in the middle, planning and controls at the bottom. Cards that do not apply hide
-themselves. Replace `sensor.probe` and `sensor.oven_temperature` with your sensors.
+themselves. Replace `sensor.oven_temperature` with your sensor.
 
 ```yaml
 title: Kitchen
@@ -448,7 +448,7 @@ views:
           - type: glance
             show_name: true
             entities:
-              - entity: sensor.probe
+              - entity: sensor.ribbe_core_temperature
                 name: Core
               - entity: sensor.ribbe_expected_core_temperature
                 name: Recipe
@@ -463,7 +463,7 @@ views:
             title: Core against the recipe
             hours_to_show: 10
             entities:
-              - entity: sensor.probe
+              - entity: sensor.ribbe_core_temperature
                 name: Core
               - entity: sensor.ribbe_expected_core_temperature
                 name: Recipe
@@ -529,8 +529,8 @@ Things to know while testing:
   `{% if state_attr('sensor.ribbe_status', 'dry_run') %}Dry run{% endif %}`.
 - Times (`next_step_at`, `predicted_finish`) follow the dry run's fast clock, so
   countdowns made with `time_until()` look far too long. That is expected.
-- The probe in a dry run is simulated inside Ribbesteker, so `sensor.probe` does not
-  move: watch `sensor.ribbe_expected_core_temperature` and the Cook tab instead.
+- The probe in a dry run is simulated inside Ribbesteker: `sensor.ribbe_core_temperature`
+  follows it, but your own probe's sensor does not move.
 
 No probe at hand to test a real cook? [`dashboards/fake_kitchen.yaml`](../dashboards/fake_kitchen.yaml)
 gives you a slider-driven fake probe and a fake oven.

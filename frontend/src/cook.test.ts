@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { CookState, TimelineEntry } from "./api";
-import { alertText, chartSpan, cookNow, countdown, mergeHistory, ovenSteps, parseReading, stepNumber } from "./cook";
+import { alertText, chartSpan, cookNow, coreEstimated, countdown, mergeHistory, ovenSteps, parseReading, probeText, stepNumber } from "./cook";
 
 const iso = (minutes: number) => new Date(Date.UTC(2026, 11, 24, 10, 0) + minutes * 60000).toISOString();
 
@@ -75,5 +75,30 @@ describe("parseReading", () => {
     expect(parseReading("hot")).toBeNull();
     expect(parseReading("700")).toBeNull();
     expect(parseReading("-3")).toBeNull();
+  });
+});
+
+describe("probeText", () => {
+  const probe = { entity: "sensor.a", name: "Left", temperature: 52.5, status: "ok" as const, used: true };
+  it("names the probe in use and the ones set aside", () => {
+    expect(probeText(probe)).toBe("Left: 52.5 °C, in use");
+    expect(probeText({ ...probe, used: false })).toBe("Left: 52.5 °C");
+    expect(probeText({ ...probe, used: false, status: "moved" })).toBe("Left: 52.5 °C, pulled out?");
+    expect(probeText({ ...probe, used: false, temperature: null, status: "no_reading" })).toBe("Left: —, no reading");
+  });
+});
+
+describe("coreEstimated", () => {
+  const cook = (core: number, probes: number[]) => ({
+    core,
+    probe: {
+      entity: "sensor.a", manual: false, settable: false, reading_needed: false,
+      probes: probes.map((t, i) => ({ entity: `${i}`, name: `${i}`, temperature: t, status: "ok" as const, used: i === 0 })),
+    },
+  });
+  it("is when the core is below the probe in use", () => {
+    expect(coreEstimated(cook(61, [67]))).toBe(true);
+    expect(coreEstimated(cook(61, [61, 67]))).toBe(false);
+    expect(coreEstimated(cook(61, []))).toBe(false);
   });
 });

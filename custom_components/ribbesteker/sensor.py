@@ -131,6 +131,15 @@ SENSORS: tuple[RibbeSensorDescription, ...] = (
         },
     ),
     RibbeSensorDescription(
+        key="core_temp",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value=lambda c: c.snapshot.core,
+        attributes=lambda c: {"probes": c.probe_list()},
+    ),
+    RibbeSensorDescription(
         key="expected_core_temp",
         device_class=SensorDeviceClass.TEMPERATURE,
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,

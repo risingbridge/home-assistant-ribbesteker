@@ -12,6 +12,7 @@
         "data": {
           "name": "Name",
           "probe_entity": "Core temperature probe",
+          "extra_probes": "More probes in the same meat",
           "probe_manual": "I enter the readings by hand",
           "notify_services": "Notify services",
           "persistent_notification": "Also show notifications in Home Assistant"
@@ -19,6 +20,7 @@
         "data_description": {
           "name": "Entity ids start with this, e.g. sensor.ribbe_status.",
           "probe_entity": "The meat thermometer: the oven's own probe or an ESPHome probe. It may report every second or every 30 seconds. Or a number helper (input_number) that you set by hand.",
+          "extra_probes": "Optional. Other probes in the same piece of meat. The coldest one counts as the core; one that is pulled out, left out of the meat or stops reporting is set aside.",
           "probe_manual": "For a thermometer that is not connected: you read it and enter the value in the helper. Gaps between readings are then normal, and you are asked for a reading before a step that uses one.",
           "notify_services": "For example mobile_app_my_phone."
         }
@@ -27,11 +29,13 @@
         "title": "Ribbesteker",
         "data": {
           "probe_entity": "Core temperature probe",
+          "extra_probes": "More probes in the same meat",
           "probe_manual": "I enter the readings by hand",
           "notify_services": "Notify services",
           "persistent_notification": "Also show notifications in Home Assistant"
         },
         "data_description": {
+          "extra_probes": "Optional. Other probes in the same piece of meat. The coldest one counts as the core; one that is pulled out, left out of the meat or stops reporting is set aside.",
           "probe_manual": "For a thermometer that is not connected: you read it and enter the value in the helper. Gaps between readings are then normal, and you are asked for a reading before a step that uses one."
         },
         "description": "The oven comes next."
@@ -83,6 +87,7 @@
     },
     "error": {
       "no_off": "Ribbesteker must be able to turn the oven off: pick a power switch, a stop button, a climate entity, or an \"off\" program.",
+      "manual_single": "Readings entered by hand work with one probe only.",
       "grill_not_allowed": "Grill programs are never used: you turn the grill on yourself."
     }
   },
@@ -172,6 +177,9 @@
       },
       "target_oven_temp": {
         "name": "Target oven temperature"
+      },
+      "core_temp": {
+        "name": "Core temperature"
       },
       "expected_core_temp": {
         "name": "Expected core temperature"

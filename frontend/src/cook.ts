@@ -1,6 +1,6 @@
 // Pure helpers for the Cook tab (tested in cook.test.ts).
 
-import type { CookState, HistoryPoint, TimelineEntry } from "./api";
+import type { CookState, HistoryPoint, TimelineEntry, ProbeReading } from "./api";
 
 export const STATUS_TEXT: Record<CookState["status"], string> = {
   idle: "Ready for a cook",
@@ -106,4 +106,26 @@ export function parseReading(text: string): number | null {
   const value = Number(cleaned);
   if (!Number.isFinite(value) || value < 0 || value > 120) return null;
   return value;
+}
+
+const PROBE_TEXT: Record<ProbeReading["status"], string> = {
+  ok: "",
+  no_reading: "no reading",
+  implausible: "wrong reading",
+  moved: "pulled out?",
+  not_rising: "not in the meat?",
+};
+
+/** One of several probes in a line: "Left: 52.5 °C, in use", "Right: 22.0 °C, pulled out?". */
+export function probeText(probe: ProbeReading): string {
+  const value = probe.temperature === null ? "—" : `${probe.temperature.toFixed(1)} °C`;
+  const note = probe.status === "ok" ? (probe.used ? "in use" : "") : PROBE_TEXT[probe.status];
+  return `${probe.name}: ${value}${note ? `, ${note}` : ""}`;
+}
+
+/** The coldest probe dropped out, so the core is taken to be below the ones left. */
+export function coreEstimated(cook: Pick<CookState, "core" | "probe">): boolean {
+  const used = cook.probe.probes.find((p) => p.used);
+  if (!used || used.temperature === null || cook.core === null) return false;
+  return used.temperature - cook.core > 0.2;
 }

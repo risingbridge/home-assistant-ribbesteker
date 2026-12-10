@@ -17,6 +17,8 @@ import {
   ovenSteps,
   stepNumber,
   parseReading,
+  coreEstimated,
+  probeText,
 } from "./cook";
 import { formatMinutes } from "./model";
 import { notice, shared, type Ask } from "./ui";
@@ -155,6 +157,9 @@ export class CookView extends LitElement {
       .stat .sub {
         font-size: 12px;
         color: var(--secondary-text-color);
+      }
+      .stat .probe-out {
+        color: var(--error-color, #db4437);
       }
       svg.chart {
         width: 100%;
@@ -518,7 +523,13 @@ export class CookView extends LitElement {
         : "set by hand";
     ovenSub += `${ovenSub ? " · " : ""}${how}`;
     return html`<div class="stats">
-      ${stat("Core", deg(cook.core), cook.expected_core !== null ? `Recipe: ${deg(cook.expected_core)}` : "")}
+      ${stat(
+        "Core",
+        deg(cook.core),
+        html`${cook.expected_core !== null ? `Recipe: ${deg(cook.expected_core)}` : ""}
+          ${cook.probe.probes.map((p) => html`<div class=${p.status === "ok" ? "" : "probe-out"}>${probeText(p)}</div>`)}
+          ${coreEstimated(cook) ? html`<div>Estimated: the coldest probe dropped out</div>` : nothing}`,
+      )}
       ${stat(
         "Rising",
         cook.core_rate === null ? "—" : `${cook.core_rate.toFixed(1)} °C/h`,

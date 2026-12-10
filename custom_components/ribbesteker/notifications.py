@@ -16,6 +16,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import ACTION_DONE, ACTION_OVEN_SET, ACTION_READING, CONF_NOTIFY, CONF_PERSISTENT, DOMAIN
 from .core.engine import Alert, Event, EventKind, SetOven
+from .core.probes import ProbeStatus
 from .core.recipe import OvenMode, Recipe, Settings
 
 _LOGGER = logging.getLogger(__name__)
@@ -131,6 +132,21 @@ class Notifier:
     def oven_done(self) -> None:
         self.dismiss(TAG_OVEN)
 
+    def probe_trouble(
+        self, entity: str, name: str, status: ProbeStatus, recipe: Recipe | None
+    ) -> None:
+        """One of several probes is set aside; the cook goes on with the others."""
+        text = PROBE_TEXT[status]
+        end = "" if text.endswith("?") else "."
+        self.send(
+            _title(recipe, "Probe"),
+            f"{name} {text}{end} The cook goes on with the other probes.",
+            _probe_tag(entity),
+        )
+
+    def probe_back(self, entity: str) -> None:
+        self.dismiss(_probe_tag(entity))
+
     def event(self, event: Event, recipe: Recipe | None, settings: Settings) -> None:
         phase = _phase_name(recipe, event.phase)
         data = event.data
@@ -218,6 +234,14 @@ class Notifier:
             _LOGGER.exception("Could not send a notification with notify.%s", service)
 
 
+PROBE_TEXT = {
+    ProbeStatus.NO_READING: "has stopped reporting",
+    ProbeStatus.IMPLAUSIBLE: "shows a temperature that cannot be right",
+    ProbeStatus.MOVED: "dropped suddenly, as if it was pulled out",
+    ProbeStatus.NOT_RISING: "is not warming up like the others. Is it in the meat?",
+}
+
+
 OVEN_SET_BUTTON = [{"action": ACTION_OVEN_SET, "title": "Oven set"}]
 READING_BUTTON = [
     {
@@ -232,6 +256,10 @@ READING_BUTTON = [
 
 def _done(phase: str) -> list[dict[str, str]]:
     return [{"action": f"{ACTION_DONE}:{phase}", "title": "Done"}]
+
+
+def _probe_tag(entity: str) -> str:
+    return f"{DOMAIN}_probe_{entity.replace('.', '_')}"
 
 
 def _title(recipe: Recipe | None, what: str) -> str:
