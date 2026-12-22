@@ -9,6 +9,8 @@ license = "MIT"
 test = [
     "pytest",
     "pytest-homeassistant-custom-component",
+    # 10 removed recover_adapter, which the plugin above patches. Drop when it is updated.
+    "habluetooth<10",
 ]
 
 [tool.pytest.ini_options]
