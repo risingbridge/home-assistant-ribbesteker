@@ -295,6 +295,20 @@
           "description": "The core temperature in °C."
         }
       }
+    },
+    "set_probe_trusted": {
+      "name": "Trust or ignore a probe",
+      "description": "With several probes: set one aside that shows a wrong temperature, or use it again. It stays set aside, also for the next cook, until you trust it again.",
+      "fields": {
+        "probe": {
+          "name": "Probe",
+          "description": "One of the probes chosen in the setup."
+        },
+        "trusted": {
+          "name": "Trusted",
+          "description": "Off: the probe is ignored. On: it is used again."
+        }
+      }
     }
   },
   "selector": {

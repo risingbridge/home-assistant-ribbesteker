@@ -165,3 +165,66 @@ def test_a_silent_probe_coming_and_going_keeps_the_hold_through_a_restore():
     alone = ProbeGroup(Settings(), "bc")
     alone.restore(cook.group.to_dict())
     assert alone.add(m(cook.t), "b", 60.0, True) == 60.0
+
+
+def test_a_frozen_probe_ignored_by_the_user_leaves_no_gap():
+    cook = Cook()
+    for i in range(10):  # a is unplugged, but its last value keeps coming
+        cook.feed(40.0, 41.0 + i)
+    assert cook.status("a") == ProbeStatus.OK
+    assert cook.core == 40.0
+    assert cook.group.set_ignored(m(cook.t), "a", True) == 50.0
+    assert cook.status("a") == ProbeStatus.IGNORED
+    assert cook.group.coldest(m(cook.t)) == "b"
+    assert cook.feed(40.0, 51.0) == 51.0
+
+
+def test_ignoring_a_lost_probe_drops_the_gap_it_left():
+    cook = Cook()
+    cook.feed(40.0, 60.0)
+    for _ in range(8):
+        cook.feed(None, 60.0)
+    assert cook.core == 40.0
+    assert cook.group.set_ignored(m(cook.t), "a", True) == 60.0
+
+
+def test_a_probe_trusted_again_is_judged_afresh():
+    cook = Cook()
+    for i in range(40):
+        cook.feed(22.0, 10.0 + i)
+    assert cook.status("a") == ProbeStatus.NOT_RISING
+    cook.group.set_ignored(m(cook.t), "a", True)
+    assert cook.group.set_ignored(m(cook.t), "a", False) == 22.0
+    assert cook.status("a") == ProbeStatus.OK
+
+
+def test_the_last_probe_cannot_be_ignored():
+    cook = Cook()
+    cook.feed(40.0, 60.0)
+    cook.group.set_ignored(m(0), "a", True)
+    with pytest.raises(ValueError):
+        cook.group.set_ignored(m(0), "b", True)
+    assert cook.status("b") == ProbeStatus.OK
+
+
+def test_an_ignored_probe_never_stands_in_for_the_others():
+    cook = Cook()
+    cook.feed(40.0, 60.0)
+    cook.group.set_ignored(m(cook.t), "a", True)
+    for _ in range(8):
+        cook.feed(40.0, None)
+    assert cook.status("b") == ProbeStatus.NO_READING
+    assert cook.group.add(m(cook.t), "a", 40.0, True) is None
+
+
+def test_ignored_probes_survive_a_restore():
+    cook = Cook()
+    cook.feed(40.0, 60.0)
+    cook.group.set_ignored(m(cook.t), "a", True)
+    again = ProbeGroup(Settings(), "ab")
+    again.restore(cook.group.to_dict())
+    assert again.ignored == {"a"}
+    # With b removed from the setup, nothing else is left: a counts again.
+    alone = ProbeGroup(Settings(), "a")
+    alone.restore(cook.group.to_dict())
+    assert alone.ignored == set()

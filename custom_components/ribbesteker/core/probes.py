@@ -7,6 +7,8 @@ the meat at all, so these are set aside:
 - no fresh reading, or an implausible one
 - a sudden drop while another probe is still trusted: pulled out
 - not rising while the others do: never put in (left on the counter)
+- the user said not to trust it: some probes keep sending their last value when they
+  are unplugged, which looks like a fresh reading
 
 When the coldest probe drops out, the core must not jump up to the next one, which
 could end a step. Its last known distance below the others is kept, shrinking as the
@@ -46,6 +48,7 @@ class ProbeStatus(str, Enum):
     IMPLAUSIBLE = "implausible"
     MOVED = "moved"
     NOT_RISING = "not_rising"
+    IGNORED = "ignored"  # set aside by the user
 
 
 class _Probe:
@@ -76,6 +79,7 @@ class ProbeGroup:
         self._settings = settings
         self._probes: Dict[str, _Probe] = {i: _Probe() for i in ids}
         self._trusted: Set[str] = set()
+        self._ignored: Set[str] = set()  # set aside by the user, until they say otherwise
         self._core: Optional[float] = None
         # A lost coldest probe: how far below the others, the coldest other then, who.
         self._hold: Optional[Tuple[float, float, Set[str]]] = None
@@ -108,10 +112,35 @@ class ProbeGroup:
             return p.temp
         return None
 
+    def set_ignored(self, now: datetime, probe: str, ignored: bool) -> Optional[float]:
+        """The user sets a probe aside, or trusts it again. Returns the core now.
+
+        None if no probe is trusted. At least one probe must be left (``ValueError``).
+        """
+        if ignored:
+            if not set(self._probes) - self._ignored - {probe}:
+                raise ValueError("At least one probe must be in use")
+            self._ignored.add(probe)
+            # Its reading was wrong, so a gap that came from it is too.
+            if self._hold is not None and probe in self._hold[2]:
+                self._hold = None
+        elif probe in self._ignored:
+            self._ignored.discard(probe)
+            self._probes[probe].forget()  # judged afresh
+        self._settle(now)
+        return self._core if self._trusted_now(now) else None
+
     # ----- queries -----------------------------------------------------------
+
+    @property
+    def ignored(self) -> Set[str]:
+        """The probes the user has set aside."""
+        return set(self._ignored)
 
     def status(self, now: datetime, probe: str) -> ProbeStatus:
         p = self._probes[probe]
+        if probe in self._ignored:
+            return ProbeStatus.IGNORED
         if p.at is None or now - p.at > self._settings.fresh_for:
             return ProbeStatus.NO_READING
         if not MIN_PLAUSIBLE <= p.temp <= self._settings.probe_max_plausible:
@@ -232,6 +261,7 @@ class ProbeGroup:
                 if p.at is not None
             },
             "trusted": sorted(self._trusted),
+            "ignored": sorted(self._ignored),
             "core": self._core,
             "hold": [self._hold[0], self._hold[1], sorted(self._hold[2])] if self._hold else None,
         }
@@ -248,6 +278,9 @@ class ProbeGroup:
             p.moved_from = d["moved_from"]
             p.not_rising = bool(d["not_rising"])
         self._trusted = set(data.get("trusted", [])) & set(self._probes)
+        self._ignored = set(data.get("ignored", [])) & set(self._probes)
+        if self._ignored == set(self._probes):
+            self._ignored = set()  # the others were removed from the setup
         self._core = data.get("core")
         hold = data.get("hold")
         lost = set(hold[2]) & set(self._probes) if hold else set()

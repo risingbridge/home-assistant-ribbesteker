@@ -1,5 +1,5 @@
 """Services: start, confirm_step, oven_set, skip_phase, extend_phase, abort, reset,
-dry_run, stop_dry_run and record_core_temperature."""
+dry_run, stop_dry_run, record_core_temperature and set_probe_trusted."""
 
 from __future__ import annotations
 
@@ -23,6 +23,7 @@ SERVICE_RESET = "reset"
 SERVICE_DRY_RUN = "dry_run"
 SERVICE_STOP_DRY_RUN = "stop_dry_run"
 SERVICE_RECORD_CORE = "record_core_temperature"
+SERVICE_SET_PROBE_TRUSTED = "set_probe_trusted"
 
 START_SCHEMA = vol.Schema(
     {
@@ -49,6 +50,9 @@ RECORD_CORE_SCHEMA = vol.Schema(
             vol.Coerce(float), vol.Range(min=READING_MIN, max=READING_MAX)
         )
     }
+)
+SET_PROBE_TRUSTED_SCHEMA = vol.Schema(
+    {vol.Required("probe"): cv.entity_id, vol.Required("trusted"): cv.boolean}
 )
 EXTEND_SCHEMA = vol.Schema(
     {vol.Required("minutes"): vol.All(vol.Coerce(float), vol.Range(min=-240, max=240))}
@@ -91,6 +95,9 @@ def async_register_services(hass: HomeAssistant) -> None:
     async def record_core(call: ServiceCall) -> None:
         await get_coordinator(hass).async_record_core(call.data["temperature"])
 
+    async def set_probe_trusted(call: ServiceCall) -> None:
+        get_coordinator(hass).set_probe_trusted(call.data["probe"], call.data["trusted"])
+
     register = hass.services.async_register
     register(DOMAIN, SERVICE_START, start, schema=START_SCHEMA)
     register(DOMAIN, SERVICE_CONFIRM_STEP, simple("confirm"))
@@ -102,3 +109,6 @@ def async_register_services(hass: HomeAssistant) -> None:
     register(DOMAIN, SERVICE_DRY_RUN, dry_run, schema=DRY_RUN_SCHEMA)
     register(DOMAIN, SERVICE_STOP_DRY_RUN, simple("stop_dry_run"))
     register(DOMAIN, SERVICE_RECORD_CORE, record_core, schema=RECORD_CORE_SCHEMA)
+    register(
+        DOMAIN, SERVICE_SET_PROBE_TRUSTED, set_probe_trusted, schema=SET_PROBE_TRUSTED_SCHEMA
+    )

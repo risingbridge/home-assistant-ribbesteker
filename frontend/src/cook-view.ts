@@ -19,6 +19,7 @@ import {
   parseReading,
   coreEstimated,
   probeText,
+  canIgnore,
 } from "./cook";
 import { formatMinutes } from "./model";
 import { notice, shared, type Ask } from "./ui";
@@ -160,6 +161,17 @@ export class CookView extends LitElement {
       }
       .stat .probe-out {
         color: var(--error-color, #db4437);
+      }
+      .stat .probe {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-top: 4px;
+      }
+      .stat .probe button {
+        font-size: 12px;
+        padding: 4px 10px;
       }
       svg.chart {
         width: 100%;
@@ -364,6 +376,9 @@ export class CookView extends LitElement {
               <strong>${this.time(startAt + plan * 60000)}</strong>.`
           : html`<span class="muted">Working out how long it takes…</span>`}
       </p>
+      ${cook.probe.probes.length
+        ? html`<div class="stat" style="margin-bottom: 16px"><div class="label">Probes</div>${this.renderProbes(cook)}</div>`
+        : nothing}
       <div class="row">
         <button class="primary big" ?disabled=${this.busy} @click=${() => this.service("start", {}, "Started")}>
           ${sel.start_time ? "Schedule" : "Start now"}
@@ -374,6 +389,25 @@ export class CookView extends LitElement {
       </div>
       ${this.showDryRun ? this.renderDryRunForm(cook) : nothing}
     </div>`;
+  }
+
+  /** With several probes: each one, with a button to ignore it or use it again. */
+  private renderProbes(cook: CookState) {
+    const probes = cook.probe.probes;
+    return probes.map((p) => {
+      const ignored = p.status === "ignored";
+      const button =
+        ignored || canIgnore(p, probes)
+          ? html`<button ?disabled=${this.busy}
+              aria-label=${`${ignored ? "Use" : "Ignore"} ${p.name}`}
+              @click=${() => this.service("set_probe_trusted", { probe: p.entity, trusted: ignored })}>
+              ${ignored ? "Use" : "Ignore"}
+            </button>`
+          : nothing;
+      return html`<div class="probe">
+        <span class=${p.status === "ok" || ignored ? "" : "probe-out"}>${probeText(p)}</span>${button}
+      </div>`;
+    });
   }
 
   private renderDryRunForm(cook: CookState) {
@@ -527,7 +561,7 @@ export class CookView extends LitElement {
         "Core",
         deg(cook.core),
         html`${cook.expected_core !== null ? `Recipe: ${deg(cook.expected_core)}` : ""}
-          ${cook.probe.probes.map((p) => html`<div class=${p.status === "ok" ? "" : "probe-out"}>${probeText(p)}</div>`)}
+          ${this.renderProbes(cook)}
           ${coreEstimated(cook) ? html`<div>Estimated: the coldest probe dropped out</div>` : nothing}`,
       )}
       ${stat(

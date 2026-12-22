@@ -173,7 +173,7 @@ export interface ProbeReading {
   entity: string;
   name: string;
   temperature: number | null;
-  status: "ok" | "no_reading" | "implausible" | "moved" | "not_rising";
+  status: "ok" | "no_reading" | "implausible" | "moved" | "not_rising" | "ignored";
   /** The coldest one, which the core comes from. */
   used: boolean;
 }

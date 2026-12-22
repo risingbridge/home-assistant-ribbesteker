@@ -1,4 +1,4 @@
-const we = globalThis, Pe = we.ShadowRoot && (we.ShadyCSS === void 0 || we.ShadyCSS.nativeShadow) && "adoptedStyleSheets" in Document.prototype && "replace" in CSSStyleSheet.prototype, De = /* @__PURE__ */ Symbol(), Ie = /* @__PURE__ */ new WeakMap();
+const we = globalThis, Oe = we.ShadowRoot && (we.ShadyCSS === void 0 || we.ShadyCSS.nativeShadow) && "adoptedStyleSheets" in Document.prototype && "replace" in CSSStyleSheet.prototype, De = /* @__PURE__ */ Symbol(), Ie = /* @__PURE__ */ new WeakMap();
 let rt = class {
   constructor(e, s, i) {
     if (this._$cssResult$ = !0, i !== De) throw Error("CSSResult is not constructable. Use `unsafeCSS` or `css` instead.");
@@ -7,7 +7,7 @@ let rt = class {
   get styleSheet() {
     let e = this.o;
     const s = this.t;
-    if (Pe && e === void 0) {
+    if (Oe && e === void 0) {
       const i = s !== void 0 && s.length === 1;
       i && (e = Ie.get(s)), e === void 0 && ((this.o = e = new CSSStyleSheet()).replaceSync(this.cssText), i && Ie.set(s, e));
     }
@@ -25,12 +25,12 @@ const vt = (t) => new rt(typeof t == "string" ? t : t + "", void 0, De), q = (t,
   })(n) + t[r + 1], t[0]);
   return new rt(s, t, De);
 }, gt = (t, e) => {
-  if (Pe) t.adoptedStyleSheets = e.map((s) => s instanceof CSSStyleSheet ? s : s.styleSheet);
+  if (Oe) t.adoptedStyleSheets = e.map((s) => s instanceof CSSStyleSheet ? s : s.styleSheet);
   else for (const s of e) {
     const i = document.createElement("style"), n = we.litNonce;
     n !== void 0 && i.setAttribute("nonce", n), i.textContent = s.cssText, t.appendChild(i);
   }
-}, Be = Pe ? (t) => t : (t) => t instanceof CSSStyleSheet ? ((e) => {
+}, Be = Oe ? (t) => t : (t) => t instanceof CSSStyleSheet ? ((e) => {
   let s = "";
   for (const i of e.cssRules) s += i.cssText;
   return vt(s);
@@ -259,10 +259,10 @@ const Nt = (t, e) => {
   let n, r = e === 2 ? "<svg>" : e === 3 ? "<math>" : "", a = ce;
   for (let d = 0; d < s; d++) {
     const c = t[d];
-    let h, f, m = -1, y = 0;
-    for (; y < c.length && (a.lastIndex = y, f = a.exec(c), f !== null); ) y = a.lastIndex, a === ce ? f[1] === "!--" ? a = Ke : f[1] !== void 0 ? a = Ze : f[2] !== void 0 ? (lt.test(f[2]) && (n = RegExp("</" + f[2], "g")), a = J) : f[3] !== void 0 && (a = J) : a === J ? f[0] === ">" ? (a = n ?? ce, m = -1) : f[1] === void 0 ? m = -2 : (m = a.lastIndex - f[2].length, h = f[1], a = f[3] === void 0 ? J : f[3] === '"' ? Xe : qe) : a === Xe || a === qe ? a = J : a === Ke || a === Ze ? a = ce : (a = J, n = void 0);
+    let u, f, m = -1, y = 0;
+    for (; y < c.length && (a.lastIndex = y, f = a.exec(c), f !== null); ) y = a.lastIndex, a === ce ? f[1] === "!--" ? a = Ke : f[1] !== void 0 ? a = Ze : f[2] !== void 0 ? (lt.test(f[2]) && (n = RegExp("</" + f[2], "g")), a = J) : f[3] !== void 0 && (a = J) : a === J ? f[0] === ">" ? (a = n ?? ce, m = -1) : f[1] === void 0 ? m = -2 : (m = a.lastIndex - f[2].length, u = f[1], a = f[3] === void 0 ? J : f[3] === '"' ? Xe : qe) : a === Xe || a === qe ? a = J : a === Ke || a === Ze ? a = ce : (a = J, n = void 0);
     const _ = a === J && t[d + 1].startsWith("/>") ? " " : "";
-    r += a === ce ? c + Ct : m >= 0 ? (i.push(h), c.slice(0, m) + at + c.slice(m) + z + _) : c + z + (m === -2 ? d : _);
+    r += a === ce ? c + Ct : m >= 0 ? (i.push(u), c.slice(0, m) + at + c.slice(m) + z + _) : c + z + (m === -2 ? d : _);
   }
   return [ct(t, r + (t[s] || "<?>") + (e === 2 ? "</svg>" : e === 3 ? "</math>" : "")), i];
 };
@@ -271,8 +271,8 @@ class $e {
     let n;
     this.parts = [];
     let r = 0, a = 0;
-    const d = e.length - 1, c = this.parts, [h, f] = Nt(e, s);
-    if (this.el = $e.createElement(h, i), K.currentNode = this.el.content, s === 2 || s === 3) {
+    const d = e.length - 1, c = this.parts, [u, f] = Nt(e, s);
+    if (this.el = $e.createElement(u, i), K.currentNode = this.el.content, s === 2 || s === 3) {
       const m = this.el.content.firstChild;
       m.replaceWith(...m.childNodes);
     }
@@ -280,7 +280,7 @@ class $e {
       if (n.nodeType === 1) {
         if (n.hasAttributes()) for (const m of n.getAttributeNames()) if (m.endsWith(at)) {
           const y = f[a++], _ = n.getAttribute(m).split(z), k = /([.?@])?(.*)/.exec(y);
-          c.push({ type: 1, index: r, name: k[2], strings: _, ctor: k[1] === "." ? Pt : k[1] === "?" ? Dt : k[1] === "@" ? Rt : Ce }), n.removeAttribute(m);
+          c.push({ type: 1, index: r, name: k[2], strings: _, ctor: k[1] === "." ? Ot : k[1] === "?" ? Dt : k[1] === "@" ? Rt : Ce }), n.removeAttribute(m);
         } else m.startsWith(z) && (c.push({ type: 6, index: r }), n.removeAttribute(m));
         if (lt.test(n.tagName)) {
           const m = n.textContent.split(z), y = m.length - 1;
@@ -309,7 +309,7 @@ function re(t, e, s = t, i) {
   const r = be(e) ? void 0 : e._$litDirective$;
   return n?.constructor !== r && (n?._$AO?.(!1), r === void 0 ? n = void 0 : (n = new r(t), n._$AT(t, s, i)), i !== void 0 ? (s._$Co ??= [])[i] = n : s._$Cl = n), n !== void 0 && (e = re(t, n._$AS(t, e.values), n, i)), e;
 }
-class Ot {
+class Pt {
   constructor(e, s) {
     this._$AV = [], this._$AN = void 0, this._$AD = e, this._$AM = s;
   }
@@ -325,8 +325,8 @@ class Ot {
     let r = K.nextNode(), a = 0, d = 0, c = i[0];
     for (; c !== void 0; ) {
       if (a === c.index) {
-        let h;
-        c.type === 2 ? h = new ve(r, r.nextSibling, this, e) : c.type === 1 ? h = new c.ctor(r, c.name, c.strings, this, e) : c.type === 6 && (h = new Lt(r, this, e)), this._$AV.push(h), c = i[++d];
+        let u;
+        c.type === 2 ? u = new ve(r, r.nextSibling, this, e) : c.type === 1 ? u = new c.ctor(r, c.name, c.strings, this, e) : c.type === 6 && (u = new Lt(r, this, e)), this._$AV.push(u), c = i[++d];
       }
       a !== c?.index && (r = K.nextNode(), a++);
     }
@@ -371,7 +371,7 @@ class ve {
     const { values: s, _$litType$: i } = e, n = typeof i == "number" ? this._$AC(e) : (i.el === void 0 && (i.el = $e.createElement(ct(i.h, i.h[0]), this.options)), i);
     if (this._$AH?._$AD === n) this._$AH.p(s);
     else {
-      const r = new Ot(n, this), a = r.u(this.options);
+      const r = new Pt(n, this), a = r.u(this.options);
       r.p(s), this.T(a), this._$AH = r;
     }
   }
@@ -412,8 +412,8 @@ class Ce {
     if (r === void 0) e = re(this, e, s, 0), a = !be(e) || e !== this._$AH && e !== ne, a && (this._$AH = e);
     else {
       const d = e;
-      let c, h;
-      for (e = r[0], c = 0; c < r.length - 1; c++) h = re(this, d[i + c], s, c), h === ne && (h = this._$AH[c]), a ||= !be(h) || h !== this._$AH[c], h === l ? e = l : e !== l && (e += (h ?? "") + r[c + 1]), this._$AH[c] = h;
+      let c, u;
+      for (e = r[0], c = 0; c < r.length - 1; c++) u = re(this, d[i + c], s, c), u === ne && (u = this._$AH[c]), a ||= !be(u) || u !== this._$AH[c], u === l ? e = l : e !== l && (e += (u ?? "") + r[c + 1]), this._$AH[c] = u;
     }
     a && !n && this.j(e);
   }
@@ -421,7 +421,7 @@ class Ce {
     e === l ? this.element.removeAttribute(this.name) : this.element.setAttribute(this.name, e ?? "");
   }
 }
-class Pt extends Ce {
+class Ot extends Ce {
   constructor() {
     super(...arguments), this.type = 3;
   }
@@ -473,7 +473,7 @@ const jt = (t, e, s) => {
   return n._$AI(t), n;
 };
 const je = globalThis;
-class O extends se {
+class P extends se {
   constructor() {
     super(...arguments), this.renderOptions = { host: this }, this._$Do = void 0;
   }
@@ -495,9 +495,9 @@ class O extends se {
     return ne;
   }
 }
-O._$litElement$ = !0, O.finalized = !0, je.litElementHydrateSupport?.({ LitElement: O });
+P._$litElement$ = !0, P.finalized = !0, je.litElementHydrateSupport?.({ LitElement: P });
 const Ut = je.litElementPolyfillSupport;
-Ut?.({ LitElement: O });
+Ut?.({ LitElement: P });
 (je.litElementVersions ??= []).push("4.2.2");
 const ae = (t) => (e, s) => {
   s !== void 0 ? s.addInitializer(() => {
@@ -630,24 +630,28 @@ const Xt = {
   no_reading: "no reading",
   implausible: "wrong reading",
   moved: "pulled out?",
-  not_rising: "not in the meat?"
+  not_rising: "not in the meat?",
+  ignored: "ignored by you"
 };
 function Yt(t) {
   const e = t.temperature === null ? "—" : `${t.temperature.toFixed(1)} °C`, s = t.status === "ok" ? t.used ? "in use" : "" : Xt[t.status];
   return `${t.name}: ${e}${s ? `, ${s}` : ""}`;
 }
-function Gt(t) {
+function Gt(t, e) {
+  return t.status !== "ignored" && e.some((s) => s.entity !== t.entity && s.status !== "ignored");
+}
+function Qt(t) {
   const e = t.probe.probes.find((s) => s.used);
   return !e || e.temperature === null || t.core === null ? !1 : e.temperature - t.core > 0.2;
 }
-const Qt = "ribbesteker-recipe", es = 1, et = 210;
+const es = "ribbesteker-recipe", ts = 1, et = 210;
 function ge(t) {
   return JSON.parse(JSON.stringify(t));
 }
-function ts(t = "my_recipe") {
+function ss(t = "my_recipe") {
   return {
-    format: Qt,
-    schema_version: es,
+    format: es,
+    schema_version: ts,
     id: t,
     name: "My recipe",
     language: "en",
@@ -710,11 +714,11 @@ function st(t, e) {
   }
   return s;
 }
-function ss(t) {
+function is(t) {
   const e = t.oven ?? "keep";
   return e === "keep" || e === "off" ? e : "heat";
 }
-function is(t, e) {
+function ns(t, e) {
   const s = ge(t);
   if (e === "heat") {
     const i = s.oven;
@@ -726,10 +730,10 @@ function is(t, e) {
 function Ne(t) {
   return t.before_start !== void 0;
 }
-function ns(t) {
+function rs(t) {
   return { id: me("phase", t), name: "New phase", oven: "keep", duration_minutes: 30 };
 }
-function rs(t, e, s) {
+function as(t, e, s) {
   const i = e + s;
   if (e < 0 || e >= t.length || i < 0 || i >= t.length) return t;
   const n = t.slice();
@@ -760,7 +764,7 @@ function N(t, e, s) {
     (r[a] === null || typeof r[a] != "object") && (r[a] = typeof i[d + 1] == "number" ? [] : {}), r = r[a];
   }), n;
 }
-function Oe(t) {
+function Pe(t) {
   if (t.trim() === "") return;
   const e = Number(t.replace(",", "."));
   return Number.isFinite(e) ? e : void 0;
@@ -795,7 +799,7 @@ function _e(t) {
 function it(t) {
   return t === void 0 || t === "keep" ? "keep" : t === "off" ? "off" : `${t.temp} °C ${t.mode === "fan" ? "fan" : "top and bottom"}`;
 }
-function as(t, e) {
+function os(t, e) {
   if (!t) return "Recipe";
   const s = ut(t), i = [];
   for (let n = 0; n < s.length; n++) {
@@ -1061,7 +1065,7 @@ function bt(t, e) {
 `], { type: "application/json" }), i = URL.createObjectURL(s), n = document.createElement("a");
   n.href = i, n.download = t, document.body.appendChild(n), n.click(), n.remove(), setTimeout(() => URL.revokeObjectURL(i), 1e3);
 }
-function os(t = ".json,application/json") {
+function ls(t = ".json,application/json") {
   return new Promise((e) => {
     const s = document.createElement("input");
     s.type = "file", s.accept = t, s.addEventListener("change", async () => {
@@ -1083,13 +1087,13 @@ function B(t, e = 20) {
     <path fill="currentColor" d=${t}></path>
   </svg>`;
 }
-var ls = Object.defineProperty, ds = Object.getOwnPropertyDescriptor, C = (t, e, s, i) => {
-  for (var n = i > 1 ? void 0 : i ? ds(e, s) : e, r = t.length - 1, a; r >= 0; r--)
+var ds = Object.defineProperty, cs = Object.getOwnPropertyDescriptor, C = (t, e, s, i) => {
+  for (var n = i > 1 ? void 0 : i ? cs(e, s) : e, r = t.length - 1, a; r >= 0; r--)
     (a = t[r]) && (n = (i ? a(e, s, n) : a(n)) || n);
-  return i && n && ls(e, s, n), n;
+  return i && n && ds(e, s, n), n;
 };
-const cs = [30, 60, 120, 300];
-let A = class extends O {
+const hs = [30, 60, 120, 300];
+let A = class extends P {
   constructor() {
     super(...arguments), this.narrow = !1, this.history = [], this.busy = !1, this.showDryRun = !1, this.dry = { speed: 60, startIn: 0, autoConfirm: !1, useOven: !1 }, this.tick = 0, this.reading = "", this.receivedAt = 0;
   }
@@ -1202,7 +1206,7 @@ let A = class extends O {
             </label>` : l}
         <label class="field">
           The food goes in at
-          <input type="datetime-local" .value=${hs(e.start_time)} ?disabled=${this.busy}
+          <input type="datetime-local" .value=${ps(e.start_time)} ?disabled=${this.busy}
             @change=${(r) => {
       const a = r.target.value;
       this.run(() => te.select(this.hass, { start_time: a ? new Date(a).toISOString() : null }));
@@ -1215,6 +1219,7 @@ let A = class extends O {
         ${i !== null ? o`About ${ie(i)} from the food going in: ready about
               <strong>${this.time(n + i * 6e4)}</strong>.` : o`<span class="muted">Working out how long it takes…</span>`}
       </p>
+      ${t.probe.probes.length ? o`<div class="stat" style="margin-bottom: 16px"><div class="label">Probes</div>${this.renderProbes(t)}</div>` : l}
       <div class="row">
         <button class="primary big" ?disabled=${this.busy} @click=${() => this.service("start", {}, "Started")}>
           ${e.start_time ? "Schedule" : "Start now"}
@@ -1225,6 +1230,20 @@ let A = class extends O {
       </div>
       ${this.showDryRun ? this.renderDryRunForm(t) : l}
     </div>`;
+  }
+  /** With several probes: each one, with a button to ignore it or use it again. */
+  renderProbes(t) {
+    const e = t.probe.probes;
+    return e.map((s) => {
+      const i = s.status === "ignored", n = i || Gt(s, e) ? o`<button ?disabled=${this.busy}
+              aria-label=${`${i ? "Use" : "Ignore"} ${s.name}`}
+              @click=${() => this.service("set_probe_trusted", { probe: s.entity, trusted: i })}>
+              ${i ? "Use" : "Ignore"}
+            </button>` : l;
+      return o`<div class="probe">
+        <span class=${s.status === "ok" || i ? "" : "probe-out"}>${Yt(s)}</span>${n}
+      </div>`;
+    });
   }
   renderDryRunForm(t) {
     const e = this.dry, s = (i) => this.dry = { ...this.dry, ...i };
@@ -1238,7 +1257,7 @@ let A = class extends O {
         <label class="field">
           Speed
           <select @change=${(i) => s({ speed: Number(i.target.value) })}>
-            ${cs.map((i) => o`<option value=${i} ?selected=${i === e.speed}>${i}× (7 h in ${ie(420 / i)})</option>`)}
+            ${hs.map((i) => o`<option value=${i} ?selected=${i === e.speed}>${i}× (7 h in ${ie(420 / i)})</option>`)}
           </select>
         </label>
         <label class="field">
@@ -1334,7 +1353,7 @@ let A = class extends O {
     </form>`;
   }
   renderStats(t, e, s) {
-    const i = (h, f, m = "") => o`<div class="stat"><div class="label">${h}</div><div class="value">${f}</div><div class="sub">${m}</div></div>`, n = (h) => h === null ? "—" : `${h.toFixed(1)} °C`, r = t.oven.target, a = t.dry_run ? t.dry_run.oven_temperature : t.oven.temperature;
+    const i = (u, f, m = "") => o`<div class="stat"><div class="label">${u}</div><div class="value">${f}</div><div class="sub">${m}</div></div>`, n = (u) => u === null ? "—" : `${u.toFixed(1)} °C`, r = t.oven.target, a = t.dry_run ? t.dry_run.oven_temperature : t.oven.temperature;
     let d = a !== null ? `The oven is at ${a.toFixed(0)} °C` : "";
     const c = t.dry_run && !t.dry_run.oven ? "simulated" : t.oven.controllable && t.oven.control ? "set automatically" : "set by hand";
     return d += `${d ? " · " : ""}${c}`, o`<div class="stats">
@@ -1342,8 +1361,8 @@ let A = class extends O {
       "Core",
       n(t.core),
       o`${t.expected_core !== null ? `Recipe: ${n(t.expected_core)}` : ""}
-          ${t.probe.probes.map((h) => o`<div class=${h.status === "ok" ? "" : "probe-out"}>${Yt(h)}</div>`)}
-          ${Gt(t) ? o`<div>Estimated: the coldest probe dropped out</div>` : l}`
+          ${this.renderProbes(t)}
+          ${Qt(t) ? o`<div>Estimated: the coldest probe dropped out</div>` : l}`
     )}
       ${i(
       "Rising",
@@ -1359,14 +1378,14 @@ let A = class extends O {
     </div>`;
   }
   renderChart(t, e) {
-    const c = e / 1e3, [h, f] = Kt(t, this.history, t.active ? c : 0), m = Jt(t.timeline), y = [
+    const c = e / 1e3, [u, f] = Kt(t, this.history, t.active ? c : 0), m = Jt(t.timeline), y = [
       100,
-      ...m.map((p) => p[2] ?? 0),
-      ...this.history.flatMap((p) => [p[1] ?? 0, p[2] ?? 0]),
-      ...t.expected_curve.map((p) => p[1])
-    ], _ = Math.ceil(Math.max(...y) / 50) * 50, k = (p) => 40 + (p - h) / (f - h) * 748, j = (p) => 12 + (1 - p / _) * 242, G = (p) => {
+      ...m.map((h) => h[2] ?? 0),
+      ...this.history.flatMap((h) => [h[1] ?? 0, h[2] ?? 0]),
+      ...t.expected_curve.map((h) => h[1])
+    ], _ = Math.ceil(Math.max(...y) / 50) * 50, k = (h) => 40 + (h - u) / (f - u) * 748, j = (h) => 12 + (1 - h / _) * 242, G = (h) => {
       let xe = "", ee = !1;
-      for (const [$t, ze] of p) {
+      for (const [$t, ze] of h) {
         if (ze === null) {
           ee = !1;
           continue;
@@ -1374,26 +1393,26 @@ let A = class extends O {
         xe += `${ee ? "L" : "M"}${k($t).toFixed(1)},${j(ze).toFixed(1)}`, ee = !0;
       }
       return xe;
-    }, Q = m.map(([p, xe, ee]) => ee === null ? "" : `M${k(p).toFixed(1)},${j(ee).toFixed(1)}H${k(xe).toFixed(1)}`).join(""), u = f - h > 12 * 3600 ? 7200 : 3600, V = [];
-    for (let p = Math.ceil(h / 3600) * 3600; p <= f; p += u) V.push(p);
+    }, Q = m.map(([h, xe, ee]) => ee === null ? "" : `M${k(h).toFixed(1)},${j(ee).toFixed(1)}H${k(xe).toFixed(1)}`).join(""), p = f - u > 12 * 3600 ? 7200 : 3600, V = [];
+    for (let h = Math.ceil(u / 3600) * 3600; h <= f; h += p) V.push(h);
     const de = [];
-    for (let p = 0; p <= _; p += 50) de.push(p);
-    const ye = this.history.some((p) => p[2] !== null), He = k(Math.min(Math.max(c, h), f));
+    for (let h = 0; h <= _; h += 50) de.push(h);
+    const ye = this.history.some((h) => h[2] !== null), He = k(Math.min(Math.max(c, u), f));
     return o`
       <svg class="chart" viewBox="0 0 ${800} ${280}" role="img" aria-label="Core temperature against the recipe">
-        ${de.map((p) => D`
-          <line x1=${40} x2=${788} y1=${j(p)} y2=${j(p)} stroke="var(--divider-color, #ddd)" />
-          <text x=${34} y=${j(p) + 4} text-anchor="end" font-size="11" fill="var(--secondary-text-color)">${p}°</text>`)}
-        ${V.map((p) => D`
-          <text x=${k(p)} y=${272} text-anchor="middle" font-size="11" fill="var(--secondary-text-color)">${this.time(p * 1e3)}</text>`)}
-        ${t.timeline.map((p) => D`
-          <line x1=${k(Date.parse(p.start) / 1e3)} x2=${k(Date.parse(p.start) / 1e3)} y1=${12} y2=${254}
+        ${de.map((h) => D`
+          <line x1=${40} x2=${788} y1=${j(h)} y2=${j(h)} stroke="var(--divider-color, #ddd)" />
+          <text x=${34} y=${j(h) + 4} text-anchor="end" font-size="11" fill="var(--secondary-text-color)">${h}°</text>`)}
+        ${V.map((h) => D`
+          <text x=${k(h)} y=${272} text-anchor="middle" font-size="11" fill="var(--secondary-text-color)">${this.time(h * 1e3)}</text>`)}
+        ${t.timeline.map((h) => D`
+          <line x1=${k(Date.parse(h.start) / 1e3)} x2=${k(Date.parse(h.start) / 1e3)} y1=${12} y2=${254}
             stroke="var(--divider-color, #ccc)" stroke-dasharray="3 4" />`)}
         <path d=${Q} fill="none" stroke="var(--warning-color, #ff9800)" stroke-width="1.5" stroke-dasharray="6 4" opacity="0.8" />
-        ${ye ? D`<path d=${G(this.history.map((p) => [p[0], p[2]]))} fill="none" stroke="var(--warning-color, #ff9800)" stroke-width="1.5" />` : l}
+        ${ye ? D`<path d=${G(this.history.map((h) => [h[0], h[2]]))} fill="none" stroke="var(--warning-color, #ff9800)" stroke-width="1.5" />` : l}
         <path d=${G(t.expected_curve)} fill="none" stroke="var(--primary-color, #03a9f4)" stroke-width="2"
           stroke-dasharray="6 4" opacity="0.6" />
-        <path d=${G(this.history.map((p) => [p[0], p[1]]))} fill="none" stroke="var(--primary-color, #03a9f4)" stroke-width="2.5" />
+        <path d=${G(this.history.map((h) => [h[0], h[1]]))} fill="none" stroke="var(--primary-color, #03a9f4)" stroke-width="2.5" />
         ${t.active ? D`<line x1=${He} x2=${He} y1=${12} y2=${254} stroke="var(--error-color, #db4437)" stroke-width="1.5" />` : l}
       </svg>
       <div class="legend">
@@ -1572,6 +1591,17 @@ A.styles = [
       .stat .probe-out {
         color: var(--error-color, #db4437);
       }
+      .stat .probe {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-top: 4px;
+      }
+      .stat .probe button {
+        font-size: 12px;
+        padding: 4px 10px;
+      }
       svg.chart {
         width: 100%;
         height: auto;
@@ -1655,17 +1685,17 @@ C([
 A = C([
   ae("rs-cook-view")
 ], A);
-function hs(t) {
+function ps(t) {
   if (!t) return "";
   const e = new Date(t), s = (i) => String(i).padStart(2, "0");
   return `${e.getFullYear()}-${s(e.getMonth() + 1)}-${s(e.getDate())}T${s(e.getHours())}:${s(e.getMinutes())}`;
 }
-var ps = Object.defineProperty, us = Object.getOwnPropertyDescriptor, W = (t, e, s, i) => {
-  for (var n = i > 1 ? void 0 : i ? us(e, s) : e, r = t.length - 1, a; r >= 0; r--)
+var us = Object.defineProperty, ms = Object.getOwnPropertyDescriptor, W = (t, e, s, i) => {
+  for (var n = i > 1 ? void 0 : i ? ms(e, s) : e, r = t.length - 1, a; r >= 0; r--)
     (a = t[r]) && (n = (i ? a(e, s, n) : a(n)) || n);
-  return i && n && ps(e, s, n), n;
+  return i && n && us(e, s, n), n;
 };
-let P = class extends O {
+let O = class extends P {
   constructor() {
     super(...arguments), this.index = 0, this.count = 1, this.issues = [], this.phaseIds = [], this.disabled = !1, this.expanded = !1, this.shown = /* @__PURE__ */ new Set();
   }
@@ -1676,7 +1706,7 @@ let P = class extends O {
     this.change(N(this.phase, t, e));
   }
   setNumber(t) {
-    return (e) => this.set(t, Oe(e));
+    return (e) => this.set(t, Pe(e));
   }
   /** Issues for a field, remembered as shown. */
   at(t) {
@@ -1763,9 +1793,9 @@ let P = class extends O {
       <div class="grid">
         ${pe(
       "Oven",
-      ss(t),
+      is(t),
       [["keep", "Keep as it is"], ["off", "Off"], ["heat", "Heat"]],
-      (i) => this.change(is(t, i)),
+      (i) => this.change(ns(t, i)),
       { issues: this.at("oven"), disabled: e }
     )}
         ${typeof t.oven == "object" ? o`
@@ -1995,7 +2025,7 @@ let P = class extends O {
     `;
   }
   renderCheckpoint(t, e) {
-    const s = this.disabled, i = t.table ?? [], n = (r, a) => (d) => this.set(`checkpoint.table[${r}][${a}]`, Oe(d) ?? 0);
+    const s = this.disabled, i = t.table ?? [], n = (r, a) => (d) => this.set(`checkpoint.table[${r}][${a}]`, Pe(d) ?? 0);
     return o`
       ${pe(
       "Sets the length of",
@@ -2045,7 +2075,7 @@ let P = class extends O {
     `;
   }
 };
-P.styles = [
+O.styles = [
   oe,
   q`
       :host {
@@ -2114,35 +2144,35 @@ P.styles = [
 ];
 W([
   $({ attribute: !1 })
-], P.prototype, "phase", 2);
+], O.prototype, "phase", 2);
 W([
   $({ type: Number })
-], P.prototype, "index", 2);
+], O.prototype, "index", 2);
 W([
   $({ type: Number })
-], P.prototype, "count", 2);
+], O.prototype, "count", 2);
 W([
   $({ attribute: !1 })
-], P.prototype, "issues", 2);
+], O.prototype, "issues", 2);
 W([
   $({ attribute: !1 })
-], P.prototype, "phaseIds", 2);
+], O.prototype, "phaseIds", 2);
 W([
   $({ type: Boolean })
-], P.prototype, "disabled", 2);
+], O.prototype, "disabled", 2);
 W([
   $({ type: Boolean, reflect: !0 })
-], P.prototype, "expanded", 2);
-P = W([
+], O.prototype, "expanded", 2);
+O = W([
   ae("rs-phase-form")
-], P);
-var ms = Object.defineProperty, fs = Object.getOwnPropertyDescriptor, X = (t, e, s, i) => {
-  for (var n = i > 1 ? void 0 : i ? fs(e, s) : e, r = t.length - 1, a; r >= 0; r--)
+], O);
+var fs = Object.defineProperty, bs = Object.getOwnPropertyDescriptor, X = (t, e, s, i) => {
+  for (var n = i > 1 ? void 0 : i ? bs(e, s) : e, r = t.length - 1, a; r >= 0; r--)
     (a = t[r]) && (n = (i ? a(e, s, n) : a(n)) || n);
-  return i && n && ms(e, s, n), n;
+  return i && n && fs(e, s, n), n;
 };
-const bs = 600;
-let L = class extends O {
+const $s = 600;
+let L = class extends P {
   constructor() {
     super(...arguments), this.valid = !1, this.runs = [], this.selected = "", this.running = !1, this.generation = 0, this.lastRun = "";
   }
@@ -2157,7 +2187,7 @@ let L = class extends O {
     const t = JSON.stringify(this.recipe);
     t !== this.lastRun && (this.timer = window.setTimeout(() => {
       this.run(t);
-    }, bs));
+    }, $s));
   }
   async run(t) {
     const e = ++this.generation;
@@ -2226,31 +2256,31 @@ let L = class extends O {
     return e.map(([i, n]) => `${s(i)}: ${ie(n)}`).join(", ");
   }
   chart(t) {
-    const d = this.runs.filter((u) => u.result).map((u) => u), c = Math.max(60, ...d.map((u) => u.result.total_minutes)), h = Math.max(100, ...d.flatMap((u) => u.result.curve.points.map((V) => Math.max(V[1], V[2])))), f = Math.ceil(h / 50) * 50, m = (u) => 44 + u / c * 744, y = (u) => 12 + (1 - u / f) * 260, _ = (u, V) => u.map((de, ye) => `${ye ? "L" : "M"}${m(de[0]).toFixed(1)},${y(de[V]).toFixed(1)}`).join(" "), k = c > 720 ? 120 : 60, j = [];
-    for (let u = 0; u <= c; u += k) j.push(u);
+    const d = this.runs.filter((p) => p.result).map((p) => p), c = Math.max(60, ...d.map((p) => p.result.total_minutes)), u = Math.max(100, ...d.flatMap((p) => p.result.curve.points.map((V) => Math.max(V[1], V[2])))), f = Math.ceil(u / 50) * 50, m = (p) => 44 + p / c * 744, y = (p) => 12 + (1 - p / f) * 260, _ = (p, V) => p.map((de, ye) => `${ye ? "L" : "M"}${m(de[0]).toFixed(1)},${y(de[V]).toFixed(1)}`).join(" "), k = c > 720 ? 120 : 60, j = [];
+    for (let p = 0; p <= c; p += k) j.push(p);
     const G = [];
-    for (let u = 0; u <= f; u += 50) G.push(u);
+    for (let p = 0; p <= f; p += 50) G.push(p);
     const Q = t.result;
     return o`
       <svg class="chart" viewBox="0 0 ${800} ${300}" role="img" aria-label="Simulated core and oven temperature">
-        ${G.map((u) => D`
-          <line x1=${44} x2=${788} y1=${y(u)} y2=${y(u)} stroke="var(--divider-color, #ddd)" stroke-width="1" />
-          <text x=${38} y=${y(u) + 4} text-anchor="end" font-size="11" fill="var(--secondary-text-color)">${u}°</text>`)}
-        ${j.map((u) => D`
-          <text x=${m(u)} y=${292} text-anchor="middle" font-size="11" fill="var(--secondary-text-color)">${_e(u)}</text>`)}
-        ${Q.timeline.map((u) => D`
-          <line x1=${m(u.start_minutes)} x2=${m(u.start_minutes)} y1=${12} y2=${272}
+        ${G.map((p) => D`
+          <line x1=${44} x2=${788} y1=${y(p)} y2=${y(p)} stroke="var(--divider-color, #ddd)" stroke-width="1" />
+          <text x=${38} y=${y(p) + 4} text-anchor="end" font-size="11" fill="var(--secondary-text-color)">${p}°</text>`)}
+        ${j.map((p) => D`
+          <text x=${m(p)} y=${292} text-anchor="middle" font-size="11" fill="var(--secondary-text-color)">${_e(p)}</text>`)}
+        ${Q.timeline.map((p) => D`
+          <line x1=${m(p.start_minutes)} x2=${m(p.start_minutes)} y1=${12} y2=${272}
             stroke="var(--divider-color, #ccc)" stroke-dasharray="3 4" />`)}
         <path d=${_(Q.curve.points, 2)} fill="none" stroke="var(--warning-color, #ff9800)" stroke-width="1.5" opacity="0.8" />
-        ${d.filter((u) => u !== t).map((u) => D`
-          <path d=${_(u.result.curve.points, 1)} fill="none" stroke="var(--primary-color, #03a9f4)"
+        ${d.filter((p) => p !== t).map((p) => D`
+          <path d=${_(p.result.curve.points, 1)} fill="none" stroke="var(--primary-color, #03a9f4)"
             stroke-width="1.5" opacity="0.35" />`)}
         <path d=${_(Q.curve.points, 1)} fill="none" stroke="var(--primary-color, #03a9f4)" stroke-width="2.5" />
       </svg>
       <div class="legend">
         <span><span class="swatch" style="background: var(--primary-color, #03a9f4)"></span>Core: ${t.label}</span>
         ${d.length > 1 ? o`<span><span class="swatch" style="background: var(--primary-color, #03a9f4); opacity: 0.35"></span>Other estimates</span>` : l}
-        <span><span class="swatch" style="background: var(--warning-color, #ff9800)"></span>Oven${Q.curve.points.some((u) => u[2] > 210) ? " (above 210 °C: the grill you turn on)" : ""}</span>
+        <span><span class="swatch" style="background: var(--warning-color, #ff9800)"></span>Oven${Q.curve.points.some((p) => p[2] > 210) ? " (above 210 °C: the grill you turn on)" : ""}</span>
         <span>Dashed: phase starts</span>
       </div>
     `;
@@ -2309,13 +2339,13 @@ X([
 L = X([
   ae("rs-recipe-preview")
 ], L);
-var $s = Object.defineProperty, vs = Object.getOwnPropertyDescriptor, x = (t, e, s, i) => {
-  for (var n = i > 1 ? void 0 : i ? vs(e, s) : e, r = t.length - 1, a; r >= 0; r--)
+var vs = Object.defineProperty, gs = Object.getOwnPropertyDescriptor, x = (t, e, s, i) => {
+  for (var n = i > 1 ? void 0 : i ? gs(e, s) : e, r = t.length - 1, a; r >= 0; r--)
     (a = t[r]) && (n = (i ? a(e, s, n) : a(n)) || n);
-  return i && n && $s(e, s, n), n;
+  return i && n && vs(e, s, n), n;
 };
-const gs = 250;
-let g = class extends O {
+const ys = 250;
+let g = class extends P {
   constructor() {
     super(...arguments), this.recipeId = null, this.narrow = !1, this.saved = "", this.isNew = !1, this.builtin = !1, this.inUse = !1, this.issues = [], this.validated = !1, this.tab = "form", this.jsonText = "", this.busy = !1, this.expanded = /* @__PURE__ */ new Set(), this.idFollowsName = !1, this.taken = [], this.validateRun = 0;
   }
@@ -2331,7 +2361,7 @@ let g = class extends O {
         const { recipe: t, builtin: e, in_use: s } = await S.get(this.hass, this.recipeId);
         this.builtin = e, this.inUse = s, this.isNew = !1, this.open(t, he(t));
       } else {
-        const t = ts(me("my_recipe", this.taken));
+        const t = ss(me("my_recipe", this.taken));
         this.isNew = !0, this.idFollowsName = !0, this.open(t, "");
       }
     } catch (t) {
@@ -2360,7 +2390,7 @@ let g = class extends O {
   scheduleValidate() {
     window.clearTimeout(this.validateTimer), this.validateTimer = window.setTimeout(() => {
       this.validate();
-    }, gs);
+    }, ys);
   }
   async validate() {
     if (!this.draft) return;
@@ -2486,7 +2516,7 @@ The running cook has its own copy and is not affected.` : ""),
     return this.jsonError ? o`<div class="status error">The JSON does not parse: ${this.jsonError}</div>` : this.validated ? this.issues.length ? o`<div class="card issues">
       <b>${this.issues.length} ${this.issues.length === 1 ? "thing" : "things"} to fix before saving</b>
       <ul>
-        ${this.issues.map((t) => o`<li><b>${as(t.path, this.draft)}</b>: ${t.message}</li>`)}
+        ${this.issues.map((t) => o`<li><b>${os(t.path, this.draft)}</b>: ${t.message}</li>`)}
       </ul>
     </div>` : o`<div class="status ok">✓ The recipe is valid.</div>` : o`<div class="status muted">Checking…</div>`;
   }
@@ -2572,17 +2602,17 @@ The running cook has its own copy and is not affected.` : ""),
         c[d.detail.index] = d.detail.phase, this.setPhases(c);
       }}
           @phase-move=${(d) => {
-        const { index: c, by: h } = d.detail;
-        this.setPhases(rs(t.phases, c, h));
-        const f = new Set(this.expanded), m = f.has(c), y = f.has(c + h);
-        f.delete(c), f.delete(c + h), m && f.add(c + h), y && f.add(c), this.expanded = f;
+        const { index: c, by: u } = d.detail;
+        this.setPhases(as(t.phases, c, u));
+        const f = new Set(this.expanded), m = f.has(c), y = f.has(c + u);
+        f.delete(c), f.delete(c + u), m && f.add(c + u), y && f.add(c), this.expanded = f;
       }}
           @phase-remove=${(d) => this.removePhase(d.detail.index)}
         ></rs-phase-form>`
     )}
       ${e ? l : o`<button @click=${() => {
       const r = t.phases.slice(), a = Math.max(0, r.length - 1);
-      r.splice(a, 0, ns(n)), this.setPhases(r), this.expanded = /* @__PURE__ */ new Set([a]);
+      r.splice(a, 0, rs(n)), this.setPhases(r), this.expanded = /* @__PURE__ */ new Set([a]);
     }}>Add phase</button>`}
     `;
   }
@@ -2604,7 +2634,7 @@ The running cook has its own copy and is not affected.` : ""),
       ${v(
       "Core at checkpoint",
       e.assumed_checkpoint_core,
-      (a) => this.set(`estimates[${s}].assumed_checkpoint_core`, Oe(a)),
+      (a) => this.set(`estimates[${s}].assumed_checkpoint_core`, Pe(a)),
       { issues: n("assumed_checkpoint_core"), disabled: i, unit: "°C", step: 0.5 }
     )}
       <label class="default">
@@ -2613,7 +2643,7 @@ The running cook has its own copy and is not affected.` : ""),
         Default
       </label>
       ${i ? o`<span></span>` : o`<button class="icon" title="Remove estimate" @click=${() => {
-      const a = ge(t.estimates ?? []).filter((c, h) => h !== s);
+      const a = ge(t.estimates ?? []).filter((c, u) => u !== s);
       let d = N(t, "estimates", a.length ? a : void 0);
       t.default_estimate === e.id && (d = N(d, "default_estimate", void 0)), this.edit(d);
     }}>${B(I.close)}</button>`}
@@ -2757,12 +2787,12 @@ x([
 g = x([
   ae("rs-recipe-editor")
 ], g);
-var ys = Object.defineProperty, xs = Object.getOwnPropertyDescriptor, le = (t, e, s, i) => {
-  for (var n = i > 1 ? void 0 : i ? xs(e, s) : e, r = t.length - 1, a; r >= 0; r--)
+var xs = Object.defineProperty, _s = Object.getOwnPropertyDescriptor, le = (t, e, s, i) => {
+  for (var n = i > 1 ? void 0 : i ? _s(e, s) : e, r = t.length - 1, a; r >= 0; r--)
     (a = t[r]) && (n = (i ? a(e, s, n) : a(n)) || n);
-  return i && n && ys(e, s, n), n;
+  return i && n && xs(e, s, n), n;
 };
-let F = class extends O {
+let F = class extends P {
   constructor() {
     super(...arguments), this.busy = !1;
   }
@@ -2813,7 +2843,7 @@ The running cook has its own copy and is not affected.` : ""),
     });
   }
   async import() {
-    const t = await os();
+    const t = await ls();
     if (!t) return;
     const e = ft(t.text);
     if ("error" in e) {
@@ -2936,12 +2966,12 @@ le([
 F = le([
   ae("rs-recipe-list")
 ], F);
-var _s = Object.defineProperty, ws = Object.getOwnPropertyDescriptor, Y = (t, e, s, i) => {
-  for (var n = i > 1 ? void 0 : i ? ws(e, s) : e, r = t.length - 1, a; r >= 0; r--)
+var ws = Object.defineProperty, ks = Object.getOwnPropertyDescriptor, Y = (t, e, s, i) => {
+  for (var n = i > 1 ? void 0 : i ? ks(e, s) : e, r = t.length - 1, a; r >= 0; r--)
     (a = t[r]) && (n = (i ? a(e, s, n) : a(n)) || n);
-  return i && n && _s(e, s, n), n;
+  return i && n && ws(e, s, n), n;
 };
-let M = class extends O {
+let M = class extends P {
   constructor() {
     super(...arguments), this.narrow = !1, this.tab = "cook", this.view = { name: "list" }, this.onNotice = (t) => {
       this.notice = t.detail, window.clearTimeout(this.noticeTimer), this.noticeTimer = window.setTimeout(() => this.notice = void 0, t.detail.error ? 8e3 : 3500);

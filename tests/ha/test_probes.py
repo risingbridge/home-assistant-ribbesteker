@@ -15,6 +15,7 @@ from pytest_homeassistant_custom_component.common import (
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.exceptions import ServiceValidationError
 
 from custom_components.ribbesteker.const import (
     CONF_EXTRA_PROBES,
@@ -155,3 +156,58 @@ async def test_setup_with_more_probes(hass: HomeAssistant):
     assert result["reason"] == "reconfigure_successful"
     await hass.async_block_till_done()
     assert entry.runtime_data.probe_entities == [A]
+
+
+async def trust(hass: HomeAssistant, probe: str, trusted: bool) -> None:
+    await hass.services.async_call(
+        DOMAIN, "set_probe_trusted", {"probe": probe, "trusted": trusted}, blocking=True
+    )
+    await hass.async_block_till_done()
+
+
+async def test_the_user_sets_a_frozen_probe_aside(hass: HomeAssistant, cook, freezer):
+    entry, phone = cook
+    events = async_capture_events(hass, EVENT_STEP)
+    await run(hass, freezer, 5, a=40.0, b=48.0)
+    told = len(phone)
+    await trust(hass, A, False)
+    tracker = entry.runtime_data.engine.tracker
+    assert tracker.last_reading.temp == 48.0  # at once, not at the next reading
+    await run(hass, freezer, 2, a=40.0, b=49.0)
+    state = hass.states.get(CORE)
+    assert float(state.state) == 49.0
+    assert [p["status"] for p in state.attributes["probes"]] == ["ignored", "ok"]
+    assert len(phone) == told  # the user did it: nothing to tell
+    assert [e.data["reason"] for e in events if e.data["type"] == "probe_set_aside"] == ["ignored"]
+
+    # Kept through a reload, and until the user says otherwise.
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await run(hass, freezer, 1, a=40.0, b=50.0)
+    assert entry.runtime_data.engine.tracker.last_reading.temp == 50.0
+    await trust(hass, A, True)
+    assert entry.runtime_data.engine.tracker.last_reading.temp == 40.0
+    assert [e.data["probe"] for e in events if e.data["type"] == "probe_back"] == [A]
+
+
+async def test_ignoring_a_probe_clears_its_notification(hass: HomeAssistant, cook, freezer):
+    _, phone = cook
+    events = async_capture_events(hass, EVENT_STEP)
+    await run(hass, freezer, 10, a=40.0, b=45.0)
+    await run(hass, freezer, 8, b=45.0)
+    await trust(hass, A, False)
+    assert phone[-1].data["message"] == "clear_notification"
+    assert not [e for e in events if e.data["type"] == "probe_back"]
+
+
+async def test_what_cannot_be_ignored(hass: HomeAssistant, cook):
+    with pytest.raises(ServiceValidationError):
+        await trust(hass, "sensor.other", False)
+    await trust(hass, A, False)
+    with pytest.raises(ServiceValidationError, match="At least one"):
+        await trust(hass, B, False)
+
+
+async def test_a_single_probe_cannot_be_ignored(hass: HomeAssistant, loaded):
+    probe = hass.config_entries.async_entries(DOMAIN)[0].data[CONF_PROBE]
+    with pytest.raises(ServiceValidationError, match="only one"):
+        await trust(hass, probe, False)

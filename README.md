@@ -51,7 +51,9 @@ Home Assistant.
 3. Settings → Devices & services → Add integration → Ribbesteker. Pick the probe, your
    phone's notify service, and the oven: manual, its entities, or a script.
    With more probes in the same piece of meat, add them too: the coldest one counts as
-   the core, and one that is pulled out or stops reporting is set aside.
+   the core, and one that is pulled out or stops reporting is set aside. If one shows a
+   wrong temperature anyway (some keep sending their last value when unplugged), press
+   Ignore next to it in the Cook tab.
    A thermometer that is not connected works too: make a number helper
    (`input_number`), pick it as the probe and tick "I enter the readings by hand". You
    are asked for a reading ten minutes before a step that uses one, and enter it in the

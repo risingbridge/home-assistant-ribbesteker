@@ -354,6 +354,11 @@ A cook that runs for 7 hours with an oven at 210 °C and a grill needs to handle
     100 °C, until it is back.
   - One lost probe is a notification and a `ribbesteker_step` event (`probe_set_aside`,
     `probe_back`), not a problem. With none left, the engine warns as with one probe.
+  - **Set aside by the user (0.9.0):** Ignore / Use in the Cook tab, or the
+    `set_probe_trusted` service, for what the rules miss: an oven that keeps sending the
+    last value of an unplugged probe looks fresh. No gap is kept, because its reading was
+    wrong. It holds until the user takes the probe back, also over restarts and into the
+    next cook. The last probe in use cannot be ignored.
   - Not with a manual probe. With one probe nothing changes.
 - **Manual probe (a thermometer that is not connected):** the probe may be a number
   helper (`input_number` or `number`) that the user sets by hand, with "I enter the
@@ -620,6 +625,7 @@ it has been tried on a real oven.
      panel build is current), and a release on a `v*` tag that must match the manifest
      version. GitHub (`github` remote) is the public copy; `origin` stays the main one.
    - **Several probes (0.8.0): ✅** the coldest trusted probe is the core (§4).
+   - **Ignore a probe by hand (0.9.0): ✅** (§4).
 7. **Later (if it works well):** English translation in addition to Norwegian, P0 salting reminders, more built-in
    recipes, import and export services for automations and backups.
 

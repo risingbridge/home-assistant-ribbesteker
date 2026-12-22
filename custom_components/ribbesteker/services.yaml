@@ -73,3 +73,16 @@ record_core_temperature:
           step: 0.1
           unit_of_measurement: °C
           mode: box
+set_probe_trusted:
+  fields:
+    probe:
+      required: true
+      example: sensor.oven_probe
+      selector:
+        entity:
+          domain: sensor
+    trusted:
+      required: true
+      default: false
+      selector:
+        boolean:

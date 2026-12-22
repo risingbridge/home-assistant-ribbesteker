@@ -73,7 +73,7 @@ Its attributes:
 | `sensor.ribbe_next_step` | What comes next, e.g. the next action text, or `Ready to serve` | |
 | `sensor.ribbe_next_step_at` | Timestamp of the next step | |
 | `sensor.ribbe_predicted_finish` | Timestamp: ready to serve | |
-| `sensor.ribbe_core_temperature` | The core (°C). With several probes, the coldest one that can be trusted | `probes`: with several, each one's `entity`, `name`, `temperature`, `status` (`ok`, `no_reading`, `implausible`, `moved`, `not_rising`) and `used` (the coldest) |
+| `sensor.ribbe_core_temperature` | The core (°C). With several probes, the coldest one that can be trusted | `probes`: with several, each one's `entity`, `name`, `temperature`, `status` (`ok`, `no_reading`, `implausible`, `moved`, `not_rising`, `ignored`: set aside by you) and `used` (the coldest) |
 | `sensor.ribbe_expected_core_temperature` | Where the core should be now, by the recipe (°C) | |
 | `sensor.ribbe_core_rate` | How fast the core rises (°C/h) | `core_target_eta`: when the core reaches this step's target |
 | `sensor.ribbe_target_oven_temperature` | What the oven should be set to (°C), empty when off | `mode` (`fan`, `conventional`, `off`), `control`, `last_error`, `oven_temperature` |
@@ -104,6 +104,7 @@ The buttons cover the everyday actions. Services give you more, for tap actions:
 | `ribbesteker.skip_phase`, `abort`, `reset` | As the buttons |
 | `ribbesteker.dry_run`, `stop_dry_run` | Start or stop a dry run (see below) |
 | `ribbesteker.record_core_temperature` | Manual probe: enter a core reading, `temperature` in °C. It sets the probe helper |
+| `ribbesteker.set_probe_trusted` | With several probes: `probe` (entity) and `trusted`. `false` ignores the probe, `true` uses it again |
 
 The `ribbesteker_step` event fires for every step, action, checkpoint and problem. It is
 for automations rather than dashboards.

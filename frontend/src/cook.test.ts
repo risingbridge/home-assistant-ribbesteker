@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { CookState, TimelineEntry } from "./api";
-import { alertText, chartSpan, cookNow, coreEstimated, countdown, mergeHistory, ovenSteps, parseReading, probeText, stepNumber } from "./cook";
+import { alertText, canIgnore, chartSpan, cookNow, coreEstimated, countdown, mergeHistory, ovenSteps, parseReading, probeText, stepNumber } from "./cook";
 
 const iso = (minutes: number) => new Date(Date.UTC(2026, 11, 24, 10, 0) + minutes * 60000).toISOString();
 
@@ -100,5 +100,21 @@ describe("coreEstimated", () => {
     expect(coreEstimated(cook(61, [67]))).toBe(true);
     expect(coreEstimated(cook(61, [61, 67]))).toBe(false);
     expect(coreEstimated(cook(61, []))).toBe(false);
+  });
+});
+
+describe("ignoring a probe by hand", () => {
+  const probe = (entity: string, status: "ok" | "no_reading" | "ignored") => ({
+    entity, name: entity, temperature: 40, status, used: false,
+  });
+  it("says who set it aside", () => {
+    expect(probeText(probe("Left", "ignored"))).toBe("Left: 40.0 °C, ignored by you");
+  });
+  it("is not possible for the last one left", () => {
+    const [a, b] = [probe("a", "ok"), probe("b", "no_reading")];
+    expect(canIgnore(a, [a, b])).toBe(true);
+    const ignored = probe("b", "ignored");
+    expect(canIgnore(a, [a, ignored])).toBe(false);
+    expect(canIgnore(ignored, [a, ignored])).toBe(false);
   });
 });

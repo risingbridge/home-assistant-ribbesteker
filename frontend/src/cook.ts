@@ -114,6 +114,7 @@ const PROBE_TEXT: Record<ProbeReading["status"], string> = {
   implausible: "wrong reading",
   moved: "pulled out?",
   not_rising: "not in the meat?",
+  ignored: "ignored by you",
 };
 
 /** One of several probes in a line: "Left: 52.5 °C, in use", "Right: 22.0 °C, pulled out?". */
@@ -121,6 +122,11 @@ export function probeText(probe: ProbeReading): string {
   const value = probe.temperature === null ? "—" : `${probe.temperature.toFixed(1)} °C`;
   const note = probe.status === "ok" ? (probe.used ? "in use" : "") : PROBE_TEXT[probe.status];
   return `${probe.name}: ${value}${note ? `, ${note}` : ""}`;
+}
+
+/** Can this probe be set aside by hand? Not the last one the user has left in use. */
+export function canIgnore(probe: ProbeReading, probes: ProbeReading[]): boolean {
+  return probe.status !== "ignored" && probes.some((p) => p.entity !== probe.entity && p.status !== "ignored");
 }
 
 /** The coldest probe dropped out, so the core is taken to be below the ones left. */

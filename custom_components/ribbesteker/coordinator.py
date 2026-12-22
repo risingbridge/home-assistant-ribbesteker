@@ -392,6 +392,30 @@ class RibbeCoordinator:
             )
         return result
 
+    def set_probe_trusted(self, entity: str, trusted: bool) -> None:
+        """The user sets one of several probes aside, or takes it back into use."""
+        if self.dry_run is not None:
+            raise ServiceValidationError("Not during a dry run: it has its own probe")
+        if len(self.probe_entities) == 1:
+            raise ServiceValidationError("There is only one probe, so it is always used")
+        if entity not in self.probe_entities:
+            raise ServiceValidationError(f"Not one of the probes: {entity}")
+        if trusted == (entity not in self.probes.ignored):
+            return
+        now = self.now()
+        try:
+            core = self.probes.set_ignored(now, entity, not trusted)
+        except ValueError as err:
+            raise ServiceValidationError(str(err)) from err
+        if trusted:
+            self._fire({"type": "probe_back", "probe": entity})
+        else:
+            self._fire(
+                {"type": "probe_set_aside", "probe": entity, "reason": ProbeStatus.IGNORED.value}
+            )
+        outputs = self.engine.update_probe(now, core) if core is not None else []
+        self._handle(now, outputs, important=True)
+
     def _probe_name(self, entity: str) -> str:
         state = self.hass.states.get(entity)
         return state.name if state is not None else entity
@@ -413,9 +437,13 @@ class RibbeCoordinator:
                     }
             else:
                 troubles = dict(self._probe_troubles)
+        # The user knows about the ones they set aside themselves.
+        ignored = self.probes.ignored
+        troubles = {e: s for e, s in troubles.items() if e not in ignored}
         for entity in self._probe_troubles.keys() - troubles.keys():
             self.notifier.probe_back(entity)
-            self._fire({"type": "probe_back", "probe": entity})
+            if entity not in ignored:
+                self._fire({"type": "probe_back", "probe": entity})
         for entity, status in troubles.items():
             if self._probe_troubles.get(entity) != status:
                 self.notifier.probe_trouble(
